@@ -1,0 +1,210 @@
+.landing-shell {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(circle at 20% 20%, #1c2d3e 0%, #0d131a 60%, #070a0e 100%);
+}
+
+.landing-backdrop {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle at 75% 25%, rgba(217, 119, 6, 0.14), transparent 40%),
+    radial-gradient(circle at 18% 75%, rgba(16, 185, 129, 0.12), transparent 45%);
+  pointer-events: none;
+}
+
+.landing-card {
+  position: relative;
+  width: min(820px, 100%);
+  padding: 32px;
+  border-radius: 20px;
+  background: rgba(15, 22, 30, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+  display: grid;
+  gap: 22px;
+}
+
+.landing-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.landing-id {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.landing-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 16px;
+  object-fit: cover;
+  object-position: center top;
+  border: 2px solid rgba(163, 230, 53, 0.45);
+}
+
+.landing-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #a3e635;
+  margin-bottom: 4px;
+}
+
+.landing-id h1 {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 3vw, 30px);
+  color: #f8fafc;
+  line-height: 1.15;
+}
+
+.landing-sub {
+  color: #94a3b8;
+  font-size: 13.5px;
+  margin-top: 4px;
+}
+
+.landing-resume-link {
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  color: #f1f5f9;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 700;
+  background: rgba(30, 41, 59, 0.6);
+}
+
+.landing-resume-link:hover {
+  border-color: #a3e635;
+  color: #a3e635;
+}
+
+.landing-pitch {
+  color: #cbd5e1;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.landing-mode-box {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.mode-option {
+  text-align: left;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(20, 29, 39, 0.75);
+  color: #e2e8f0;
+  cursor: pointer;
+  display: grid;
+  gap: 4px;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.mode-option strong {
+  font-size: 14px;
+  color: #f8fafc;
+}
+
+.mode-option span {
+  font-size: 12.5px;
+  color: #94a3b8;
+  line-height: 1.45;
+}
+
+.mode-option.active {
+  border-color: #84cc16;
+  background: rgba(132, 204, 22, 0.12);
+}
+
+.landing-warning {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fde68a;
+  font-size: 13px;
+}
+
+.landing-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.landing-btn {
+  padding: 14px 24px;
+  border-radius: 12px;
+  font-weight: 800;
+  font-size: 15px;
+  cursor: pointer;
+  border: none;
+}
+
+.landing-btn.primary {
+  background: linear-gradient(135deg, #65a30d, #16a34a);
+  color: #ffffff;
+  box-shadow: 0 10px 24px rgba(101, 163, 13, 0.35);
+}
+
+.landing-btn.secondary {
+  background: #1e293b;
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+.landing-quick-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  padding-top: 18px;
+}
+
+.landing-stat {
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 10px;
+  padding: 10px 12px;
+  text-align: center;
+}
+
+.landing-stat strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 20px;
+  color: #a3e635;
+}
+
+.landing-stat span {
+  font-size: 11px;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+@media (max-width: 680px) {
+  .landing-card {
+    padding: 20px;
+  }
+  .landing-mode-box {
+    grid-template-columns: 1fr;
+  }
+  .landing-quick-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

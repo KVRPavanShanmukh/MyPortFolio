@@ -18,3 +18,31 @@ lerna-debug.log*
 # OS-specific files
 .DS_Store
 Thumbs.db
+
+# Build output
+dist/
+dist-ssr/
+.vite/
+*.tsbuildinfo
+
+# Environment files
+.env.*
+!.env.example
+
+# Reference screenshots (not mine to publish)
+references/
+
+# Raw and source art (only optimised files go in public/)
+assets-raw/
+*.blend
+*.blend1
+*.fbx
+*.psd
+*.zip
+
+# Editors, caches, test output
+.vscode/
+.idea/
+.cache/
+coverage/
+screenshots/
