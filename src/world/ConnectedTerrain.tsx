@@ -14,35 +14,53 @@ import {
 const WORLD_SIZE = 280;
 const SEGMENTS = 160;
 
-function colorAt(x: number, z: number, target: THREE.Color) {
-  const distCamp = Math.hypot(x, z);
-  const roadDist = getRoadDistance(x, z);
-  const radDist = Math.hypot(x - RADIATION_ZONE.center[0], z - RADIATION_ZONE.center[1]);
-
-  if (radDist < RADIATION_ZONE.radius + 0.6) {
-    target.setRGB(0.45, 0.78, 0.25);
-    return;
-  }
-  if (distCamp < 17 || roadDist < 3.1) {
-    target.setRGB(0.88, 0.85, 0.8); // Tinted light stone under cobbled overlays
-    return;
-  }
-  if (Math.hypot(x - AREA_CENTERS.quarry[0], z - AREA_CENTERS.quarry[1]) < 24) {
-    target.setRGB(0.95, 0.72, 0.48); // Warm ochre Quarry ground
-    return;
-  }
-  if (Math.hypot(x - AREA_CENTERS.burlington[0], z - AREA_CENTERS.burlington[1]) < 24) {
-    target.setRGB(0.45, 0.72, 0.36); // Town meadow green
-    return;
-  }
-  if (Math.hypot(x - AREA_CENTERS.greenwoods[0], z - AREA_CENTERS.greenwoods[1]) < 24) {
-    target.setRGB(0.4, 0.68, 0.32); // Forest meadow
-    return;
-  }
-  target.setRGB(0.46, 0.74, 0.38);
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0 || 1e-6)));
+  return t * t * (3 - 2 * t);
 }
 
-function PavedRoad({
+const C_GRASS = new THREE.Color("#4f7d3d");
+const C_GRASS_DRY = new THREE.Color("#6e8446");
+const C_SOIL = new THREE.Color("#7f6545");
+const C_QUARRY = new THREE.Color("#b4834c");
+const C_GRAVEL = new THREE.Color("#9c9588");
+const C_FOREST = new THREE.Color("#426e37");
+const C_TOWN = new THREE.Color("#5c8044");
+const C_RAD = new THREE.Color("#6b912b");
+
+function colorAt(x: number, z: number, target: THREE.Color) {
+  // Subtle natural variation across meadow
+  const patchNoise = Math.sin(x * 0.08 + z * 0.06) * Math.cos(z * 0.09 - x * 0.04) * 0.5 + 0.5;
+  target.copy(C_GRASS).lerp(C_GRASS_DRY, patchNoise * 0.45);
+
+  // Softly blend toward Greenwoods forest floor
+  const dGw = Math.hypot(x - AREA_CENTERS.greenwoods[0], z - AREA_CENTERS.greenwoods[1]);
+  target.lerp(C_FOREST, 1 - smoothstep(14, 34, dGw));
+
+  // Softly blend toward Burlington meadow
+  const dB = Math.hypot(x - AREA_CENTERS.burlington[0], z - AREA_CENTERS.burlington[1]);
+  target.lerp(C_TOWN, 1 - smoothstep(14, 30, dB));
+
+  // Softly blend toward warm Quarry ochre soil (enlarged yard)
+  const dQ = Math.hypot(x - AREA_CENTERS.quarry[0], z - AREA_CENTERS.quarry[1]);
+  target.lerp(C_QUARRY, 1 - smoothstep(28, 46, dQ));
+
+  // Softly blend gravel shoulders along roads and around base camp
+  const dCamp = Math.hypot(x, z);
+  const campBlend = 1 - smoothstep(14, 21, dCamp);
+  target.lerp(C_SOIL, campBlend * 0.55);
+
+  const roadDist = getRoadDistance(x, z);
+  const shoulderBlend = 1 - smoothstep(2.4, 6.2, roadDist);
+  target.lerp(C_GRAVEL, shoulderBlend * 0.85);
+
+  // Radiation corner glow tint
+  const radDist = Math.hypot(x - RADIATION_ZONE.center[0], z - RADIATION_ZONE.center[1]);
+  target.lerp(C_RAD, (1 - smoothstep(RADIATION_ZONE.radius * 0.8, RADIATION_ZONE.radius + 5.5, radDist)) * 0.9);
+}
+
+/** Blended gravel & stone path with natural earthy shoulders (no harsh plain white curbs!) */
+function GravelPath({
   dirX,
   dirZ,
   yaw,
@@ -53,30 +71,50 @@ function PavedRoad({
   yaw: number;
   roadTex: THREE.Texture;
 }) {
-  // Straight paved road from r=14m (Base Camp plaza edge) to r=45m (area entrance)
-  const startR = 14;
-  const endR = AREA_ENTRANCE_DIST + 2;
+  const startR = 14.5;
+  const endR = AREA_ENTRANCE_DIST + 2.5;
   const len = endR - startR;
   const midR = (startR + endR) / 2;
   const mx = dirX * midR;
   const mz = dirZ * midR;
-  const y = getTerrainHeight(mx, mz) + 0.05;
+  const y = getTerrainHeight(mx, mz) + 0.04;
+
+  // Soft alpha edge gradient so the path blends organically into grass
+  const roadMaskTex = useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = 128;
+    c.height = 32;
+    const ctx = c.getContext("2d")!;
+    const g = ctx.createLinearGradient(0, 0, 128, 0);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(0.16, "rgba(255,255,255,0.75)");
+    g.addColorStop(0.3, "rgba(255,255,255,1)");
+    g.addColorStop(0.7, "rgba(255,255,255,1)");
+    g.addColorStop(0.84, "rgba(255,255,255,0.75)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 32);
+    return new THREE.CanvasTexture(c);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      roadMaskTex.dispose();
+    };
+  }, [roadMaskTex]);
 
   return (
     <group position={[mx, y, mz]} rotation={[0, yaw, 0]}>
-      {/* Main stone road surface */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[5.4, len]} />
-        <meshStandardMaterial map={roadTex} color="#e2ddd5" roughness={0.86} />
-      </mesh>
-      {/* Left & right stone curbs */}
-      <mesh position={[-2.8, 0.09, 0]} receiveShadow castShadow>
-        <boxGeometry args={[0.35, 0.18, len]} />
-        <meshStandardMaterial color="#94a3b8" roughness={0.9} />
-      </mesh>
-      <mesh position={[2.8, 0.09, 0]} receiveShadow castShadow>
-        <boxGeometry args={[0.35, 0.18, len]} />
-        <meshStandardMaterial color="#94a3b8" roughness={0.9} />
+        <planeGeometry args={[6.8, len]} />
+        <meshStandardMaterial
+          map={roadTex}
+          alphaMap={roadMaskTex}
+          transparent
+          color="#cfc5b5"
+          roughness={0.92}
+          depthWrite={false}
+        />
       </mesh>
     </group>
   );
@@ -132,14 +170,14 @@ export function ConnectedTerrain() {
     <group>
       <RigidBody type="fixed" colliders="trimesh" friction={0}>
         <mesh geometry={geometry} receiveShadow userData={{ camCollider: true }}>
-          <meshStandardMaterial map={forestTex} vertexColors roughness={0.92} metalness={0.02} />
+          <meshStandardMaterial map={forestTex} vertexColors roughness={0.94} metalness={0.01} />
         </mesh>
       </RigidBody>
 
-      {/* Straight paved roads 120 deg apart from Base Camp to the 3 entrances */}
-      <PavedRoad dirX={AREA_DIRS.greenwoods.dx} dirZ={AREA_DIRS.greenwoods.dz} yaw={AREA_DIRS.greenwoods.yaw} roadTex={gravelTex} />
-      <PavedRoad dirX={AREA_DIRS.quarry.dx} dirZ={AREA_DIRS.quarry.dz} yaw={AREA_DIRS.quarry.yaw} roadTex={gravelTex} />
-      <PavedRoad dirX={AREA_DIRS.burlington.dx} dirZ={AREA_DIRS.burlington.dz} yaw={AREA_DIRS.burlington.yaw} roadTex={gravelTex} />
+      {/* Softly blended gravel paths 120 deg apart */}
+      <GravelPath dirX={AREA_DIRS.greenwoods.dx} dirZ={AREA_DIRS.greenwoods.dz} yaw={AREA_DIRS.greenwoods.yaw} roadTex={gravelTex} />
+      <GravelPath dirX={AREA_DIRS.quarry.dx} dirZ={AREA_DIRS.quarry.dz} yaw={AREA_DIRS.quarry.yaw} roadTex={gravelTex} />
+      <GravelPath dirX={AREA_DIRS.burlington.dx} dirZ={AREA_DIRS.burlington.dz} yaw={AREA_DIRS.burlington.yaw} roadTex={gravelTex} />
 
       {/* Circular perimeter wall colliders */}
       <RigidBody type="fixed">

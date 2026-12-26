@@ -156,16 +156,26 @@ export function Modals() {
         })()}
 
         {activePanel.type === "experience" && (() => {
-          const exp =
-            PORTFOLIO.experiences.find((e) => e.id === activePanel.expId) ?? PORTFOLIO.experiences[0];
+          const list =
+            activePanel.expId === "all"
+              ? PORTFOLIO.experiences
+              : [PORTFOLIO.experiences.find((e) => e.id === activePanel.expId) ?? PORTFOLIO.experiences[0]];
           return (
             <div className="modal-body">
-              <span className="modal-tag">{exp.period}</span>
-              <h2>{exp.company}</h2>
-              <p className="modal-muted" style={{ fontWeight: 700, marginBottom: 10 }}>
-                {exp.role}
-              </p>
-              <p className="modal-copy">{exp.description}</p>
+              <span className="modal-tag">Experience</span>
+              <h2>{activePanel.expId === "all" ? "Internships & Experience" : list[0].company}</h2>
+              <div className="modal-stack">
+                {list.map((exp) => (
+                  <div key={exp.id} className="modal-mini-box">
+                    <small>{exp.period}</small>
+                    <h3 style={{ margin: "4px 0 2px" }}>{exp.company}</h3>
+                    <p className="modal-muted" style={{ fontWeight: 700, marginBottom: 8 }}>
+                      {exp.role}
+                    </p>
+                    <p className="modal-copy">{exp.description}</p>
+                  </div>
+                ))}
+              </div>
             </div>
           );
         })()}

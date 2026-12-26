@@ -11,12 +11,19 @@ import {
   areaLocalToWorld,
   getTerrainHeight,
 } from "../data/worldLayout";
-import { PORTFOLIO } from "../data/portfolio";
 import { useGameStore } from "../state/useGameStore";
-import { useMeshoptGLTF } from "./gltfLoader";
 import { FloatingLabel } from "./BaseCampArea";
 import { openInteractable } from "./PlayerRig";
 import { PatrollingWalker } from "./RiggedCharacter";
+import { HandcraftedQuarry } from "./QuarryModel";
+import {
+  AmberCoreBuilding,
+  AzuriteFrameworksBuilding,
+  CobaltLanguagesBuilding,
+  CrimsonDevOpsBuilding,
+  ExperienceOfficeBuilding,
+} from "./QuarryBuildings";
+import { QuarrySurroundings } from "./QuarrySurroundings";
 
 function clickItem(id: string) {
   return (e: { delta: number; stopPropagation: () => void }) => {
@@ -92,20 +99,8 @@ function Signboard({
 }
 
 /* ================= GREENWOODS (North: center (0, -65), 40x40m) ================= */
-function GreenwoodsModels() {
-  const outpost = useMeshoptGLTF("./models/world/greenwoods.glb");
-  const radio = useMeshoptGLTF("./models/world/radio-station.glb");
-  return (
-    <group>
-      {/* Forest Outpost centerpiece sunk slightly into ground */}
-      <primitive object={outpost.scene} position={[0, -0.18, -2]} rotation={[0, 0.2, 0]} scale={1.1} />
-      {/* Project 01 Radio Station sunk slightly into ground */}
-      <primitive object={radio.scene} position={[10, -0.18, 8]} rotation={[0, -0.6, 0]} scale={0.92} />
-    </group>
-  );
-}
-
-function GreenwoodsArea({ active }: { active: boolean }) {
+// Greenwoods & Radio Station scenery GLBs disabled; will be replaced by hand-crafted Three.js code in Step 2.
+function GreenwoodsArea({ active: _active }: { active: boolean }) {
   const dirtTex = useTexture("./textures/world/dirt_floor_diff.webp");
   useMemo(() => {
     dirtTex.wrapS = dirtTex.wrapT = THREE.RepeatWrapping;
@@ -150,19 +145,11 @@ function GreenwoodsArea({ active }: { active: boolean }) {
       </mesh>
 
       {/* Skyline landmark visible from Base Camp when far away */}
-      {!active && (
-        <mesh position={[10, 6.2, 8]} castShadow>
-          <cylinderGeometry args={[0.14, 0.48, 12.4, 6]} />
-          <meshStandardMaterial color="#475569" wireframe />
-        </mesh>
-      )}
+      <mesh position={[10, 6.2, 8]} castShadow>
+        <cylinderGeometry args={[0.14, 0.48, 12.4, 6]} />
+        <meshStandardMaterial color="#475569" wireframe />
+      </mesh>
       <FloatingLabel position={[0, 11.2, 0]} text="PROJECTS" />
-
-      {active && (
-        <Suspense fallback={null}>
-          <GreenwoodsModels />
-        </Suspense>
-      )}
 
       {/* 5 Project Signboards (None inside Radiation Zone (-14, -13)) */}
       <Signboard
@@ -283,98 +270,69 @@ function GreenwoodsArea({ active }: { active: boolean }) {
   );
 }
 
-/* ================= QUARRY (South-East 120 deg: center (56.29, 32.5), 40x40m) ================= */
-function QuarryModel() {
-  const quarry = useMeshoptGLTF("./models/world/quarry.glb");
-  return <primitive object={quarry.scene} position={[0, -0.25, -2]} rotation={[0, 0.35, 0]} scale={1.15} />;
-}
-
-function QuarryArea({ active }: { active: boolean }) {
+/* ================= QUARRY (South-East 120 deg: enlarged yard ~62x56m) ================= */
+function QuarryArea({ active: _active }: { active: boolean }) {
   const quarryTex = useTexture("./textures/world/quarry_earth_diff.webp");
   useMemo(() => {
     quarryTex.wrapS = quarryTex.wrapT = THREE.RepeatWrapping;
-    quarryTex.repeat.set(6, 6);
+    quarryTex.repeat.set(9, 9);
     quarryTex.colorSpace = THREE.SRGBColorSpace;
   }, [quarryTex]);
 
   const [cx, cz] = AREA_CENTERS.quarry;
   const cy = getTerrainHeight(cx, cz);
 
-  const skillStations: { id: string; lx: number; lz: number; rotY: number; clusterIdx: number }[] = [
-    { id: "int-skill-languages", lx: -11, lz: 8, rotY: 0.7, clusterIdx: 0 },
-    { id: "int-skill-frameworks", lx: -11, lz: -6, rotY: 0.85, clusterIdx: 1 },
-    { id: "int-skill-devops", lx: 11, lz: 8, rotY: -0.7, clusterIdx: 2 },
-    { id: "int-skill-core", lx: 11, lz: -6, rotY: -0.85, clusterIdx: 3 },
-  ];
-
   return (
     <group position={[cx, cy, cz]} rotation={[0, AREA_DIRS.quarry.yaw, 0]} name="area-quarry">
-      {/* Ground */}
-      <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[40, 40]} />
-        <meshStandardMaterial map={quarryTex} color="#e7c39a" roughness={0.92} />
+      {/* Enlarged Quarry ochre ground */}
+      <mesh position={[0, 0.04, -6.0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[64, 58]} />
+        <meshStandardMaterial map={quarryTex} color="#e2bc8e" roughness={0.94} />
+      </mesh>
+      {/* Clear entrance road leading straight toward landmark */}
+      <mesh position={[0, 0.06, 13.5]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[6.4, 18]} />
+        <meshStandardMaterial map={quarryTex} color="#caa070" roughness={0.92} />
       </mesh>
 
-      {/* Skyline landmark visible from Base Camp when far away */}
-      {!active && (
-        <mesh position={[0, 6.2, -2]} castShadow>
-          <cylinderGeometry args={[1.6, 2.0, 12.4, 12]} />
-          <meshStandardMaterial color="#64748b" metalness={0.4} roughness={0.7} />
+      {/* Existing HandcraftedQuarry landmark — unchanged model/textures, scaled ~1.4x larger (0.92 * 1.4 = 1.29) */}
+      <FloatingLabel position={[0, 21.0, -6.0]} text="SKILLS & EXP" />
+      <RigidBody type="fixed">
+        <mesh position={[0, 3.5, -9.2]} visible={false}>
+          <boxGeometry args={[18.0, 7.2, 11.5]} />
         </mesh>
-      )}
-      <FloatingLabel position={[0, 13.5, -2]} text="SKILLS & EXP" />
+      </RigidBody>
+      <HandcraftedQuarry position={[0, -0.1, -6.0]} rotationY={0.0} scale={1.29} />
 
-      {active && (
-        <Suspense fallback={null}>
-          <QuarryModel />
-        </Suspense>
-      )}
-
-      {/* 4 Large Clearly Labelled Skill Stations (no ore lumps, no collect/mine) */}
-      {skillStations.map((st) => {
-        const cluster = PORTFOLIO.skillClusters[st.clusterIdx];
-        return (
-          <group key={st.id} position={[st.lx, 0, st.lz]} rotation={[0, st.rotY, 0]} onClick={clickItem(st.id)}>
-            {/* Stone pedestal plinth */}
-            <RigidBody type="fixed">
-              <mesh position={[0, 0.4, 0]} castShadow receiveShadow userData={{ camCollider: true }}>
-                <boxGeometry args={[4.6, 0.8, 1.4]} />
-                <meshStandardMaterial color="#475569" roughness={0.85} />
-              </mesh>
-            </RigidBody>
-            <Signboard
-              position={[0, 0.4, 0]}
-              title={`${cluster.oreName} — ${cluster.title}`}
-              lines={cluster.skills}
-              accent={cluster.color}
-              width={4.4}
-              height={2.0}
-            />
-          </group>
-        );
-      })}
-
-      {/* 2 Large Internship Signboards */}
-      <Signboard
-        position={[-4.5, 0, -13]}
-        rotationY={0.15}
-        title="MeshaSec Technologies Pvt Ltd."
-        lines={["Cybersecurity Research & AI Intern", "May 2026 - July 2026"]}
-        accent="#2563eb"
-        width={5.0}
-        height={2.0}
-        onClick={clickItem("int-exp-meshasec")}
+      {/* 5 Distinct Buildings in a wide arc around the landmark (no signboards, no tech lists in-world!) */}
+      <CobaltLanguagesBuilding
+        position={[-19.0, 0, 7.0]}
+        rotationY={1.15}
+        onClick={clickItem("int-skill-languages")}
       />
-      <Signboard
-        position={[4.5, 0, -13]}
-        rotationY={-0.15}
-        title="Cisco Networking Academy"
-        lines={["Virtual Internship", "May 2024 - Jul 2024"]}
-        accent="#0284c7"
-        width={5.0}
-        height={2.0}
-        onClick={clickItem("int-exp-cisco")}
+      <AzuriteFrameworksBuilding
+        position={[-18.5, 0, -10.0]}
+        rotationY={1.38}
+        onClick={clickItem("int-skill-frameworks")}
       />
+      <CrimsonDevOpsBuilding
+        position={[18.5, 0, -10.0]}
+        rotationY={-1.38}
+        onClick={clickItem("int-skill-devops")}
+      />
+      <AmberCoreBuilding
+        position={[19.0, 0, 7.0]}
+        rotationY={-1.15}
+        onClick={clickItem("int-skill-core")}
+      />
+      <ExperienceOfficeBuilding
+        position={[-11.5, 0, 14.8]}
+        rotationY={0.62}
+        onClick={clickItem("int-exp-office")}
+      />
+
+      {/* Giant rotating crane, perimeter fence, boulder stacks, pipeline, drums, dead pines & Quarry Walker */}
+      <QuarrySurroundings />
     </group>
   );
 }
@@ -410,11 +368,7 @@ function Windmill({ position, rotationY = 0 }: { position: [number, number, numb
   );
 }
 
-function BurlingtonHeroModel() {
-  const burlington = useMeshoptGLTF("./models/world/burlington.glb");
-  return <primitive object={burlington.scene} position={[12.5, -0.18, 12.5]} rotation={[0, -0.8, 0]} scale={0.95} />;
-}
-
+// Burlington lakeside GLB disabled; will be replaced by hand-crafted Three.js code in Step 3.
 function BurlingtonWalker() {
   const walkerWaypoints = useMemo<[number, number, number][]>(() => {
     const pts: [number, number][] = [
@@ -622,12 +576,6 @@ function BurlingtonArea({ active }: { active: boolean }) {
         <Windmill position={[-16, 0, 14]} rotationY={0.8} />
         <Windmill position={[-17, 0, -4]} rotationY={1.2} />
         <Windmill position={[16, 0, -15]} rotationY={-0.6} />
-
-        {active && (
-          <Suspense fallback={null}>
-            <BurlingtonHeroModel />
-          </Suspense>
-        )}
       </group>
 
       {active && (

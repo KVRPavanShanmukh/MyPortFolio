@@ -86,7 +86,7 @@ export function getTerrainHeight(x: number, z: number): number {
   const gwFlat = Math.max(0, 1 - Math.max(0, gwDist - 21) / 8);
 
   const qDist = Math.hypot(x - AREA_CENTERS.quarry[0], z - AREA_CENTERS.quarry[1]);
-  const qFlat = Math.max(0, 1 - Math.max(0, qDist - 21) / 8);
+  const qFlat = Math.max(0, 1 - Math.max(0, qDist - 36) / 10);
 
   const bDist = Math.hypot(x - AREA_CENTERS.burlington[0], z - AREA_CENTERS.burlington[1]);
   const bFlat = Math.max(0, 1 - Math.max(0, bDist - 21) / 8);
@@ -115,7 +115,7 @@ export function getTerrainHeight(x: number, z: number): number {
 
 export function detectRegion(x: number, z: number): RegionId {
   if (Math.hypot(x - AREA_CENTERS.greenwoods[0], z - AREA_CENTERS.greenwoods[1]) <= 27) return "greenwoods";
-  if (Math.hypot(x - AREA_CENTERS.quarry[0], z - AREA_CENTERS.quarry[1]) <= 27) return "quarry";
+  if (Math.hypot(x - AREA_CENTERS.quarry[0], z - AREA_CENTERS.quarry[1]) <= 38) return "quarry";
   if (Math.hypot(x - AREA_CENTERS.burlington[0], z - AREA_CENTERS.burlington[1]) <= 27) return "burlington";
   return "basecamp";
 }
@@ -203,13 +203,12 @@ export const INTERACTABLES: WorldInteractableDef[] = [
   { id: "int-proj-lexitree", label: "04 LexiTree - AVL Word Counter", region: "greenwoods", position: gwPos(-11, 2), kind: "project", refId: "lexitree" },
   { id: "int-proj-rythu", label: "05 Rythu Mitra", region: "greenwoods", position: gwPos(-10, 12), kind: "project", refId: "rythu-mitra" },
 
-  // Quarry (4 large skill stations + 2 internship signboards inside 40x40m)
-  { id: "int-skill-languages", label: "Cobalt Station — Languages", region: "quarry", position: qPos(-11, 8), kind: "skill-cluster", refId: "languages" },
-  { id: "int-skill-frameworks", label: "Azurite Station — Frameworks", region: "quarry", position: qPos(-11, -6), kind: "skill-cluster", refId: "frameworks" },
-  { id: "int-skill-devops", label: "Crimson Station — Tools & DevOps", region: "quarry", position: qPos(11, 8), kind: "skill-cluster", refId: "devops" },
-  { id: "int-skill-core", label: "Amber Station — Core CS", region: "quarry", position: qPos(11, -6), kind: "skill-cluster", refId: "core" },
-  { id: "int-exp-meshasec", label: "MeshaSec Internship", region: "quarry", position: qPos(-4.5, -13), kind: "experience", refId: "meshasec" },
-  { id: "int-exp-cisco", label: "Cisco Internship", region: "quarry", position: qPos(4.5, -13), kind: "experience", refId: "cisco" },
+  // Quarry (enlarged yard ~62x56m, 5 distinct buildings in a wide arc around the 1.4x landmark)
+  { id: "int-skill-languages", label: "Cobalt: Languages", region: "quarry", position: qPos(-19.0, 7.0), kind: "skill-cluster", refId: "languages" },
+  { id: "int-skill-frameworks", label: "Azurite: Frameworks", region: "quarry", position: qPos(-18.5, -10.0), kind: "skill-cluster", refId: "frameworks" },
+  { id: "int-skill-devops", label: "Crimson: DevOps", region: "quarry", position: qPos(18.5, -10.0), kind: "skill-cluster", refId: "devops" },
+  { id: "int-skill-core", label: "Amber: Core CS", region: "quarry", position: qPos(19.0, 7.0), kind: "skill-cluster", refId: "core" },
+  { id: "int-exp-office", label: "Experience", region: "quarry", position: qPos(-11.5, 14.8), kind: "experience", refId: "all" },
 
   // Burlington (40x40m town: School, Supermarket with certs, Bus shelter/Profiles, Post Office)
   { id: "int-school", label: "Burlington School (Education)", region: "burlington", position: bPos(-11, 4), kind: "school" },

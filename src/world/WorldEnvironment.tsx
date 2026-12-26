@@ -1,20 +1,22 @@
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
+import { getSoftCloudTexture } from "./proceduralTextures";
 
 function MovingClouds() {
   const groupRef = useRef<THREE.Group>(null);
+  const cloudTex = useMemo(() => getSoftCloudTexture(), []);
 
   const clouds = useMemo(
     () => [
-      { x: -65, y: 46, z: -80, s: 1.5 },
-      { x: 25, y: 52, z: -95, s: 1.8 },
-      { x: 85, y: 44, z: -20, s: 1.4 },
-      { x: -95, y: 50, z: 35, s: 1.6 },
-      { x: 40, y: 48, z: 85, s: 1.5 },
-      { x: -30, y: 54, z: 15, s: 1.7 },
-      { x: 105, y: 52, z: 45, s: 1.3 },
-      { x: -115, y: 46, z: -45, s: 1.5 },
+      { x: -65, y: 46, z: -80, s: 1.8 },
+      { x: 25, y: 52, z: -95, s: 2.2 },
+      { x: 85, y: 44, z: -20, s: 1.6 },
+      { x: -95, y: 50, z: 35, s: 1.9 },
+      { x: 40, y: 48, z: 85, s: 1.7 },
+      { x: -30, y: 54, z: 15, s: 2.0 },
+      { x: 105, y: 52, z: 45, s: 1.5 },
+      { x: -115, y: 46, z: -45, s: 1.8 },
     ],
     [],
   );
@@ -23,8 +25,8 @@ function MovingClouds() {
     const dt = Math.min(rawDt, 0.05);
     if (!groupRef.current) return;
     for (const child of groupRef.current.children) {
-      child.position.x += dt * 1.4;
-      if (child.position.x > 140) child.position.x = -140;
+      child.position.x += dt * 1.1;
+      if (child.position.x > 145) child.position.x = -145;
     }
   });
 
@@ -32,22 +34,15 @@ function MovingClouds() {
     <group ref={groupRef}>
       {clouds.map((c, idx) => (
         <group key={idx} position={[c.x, c.y, c.z]} scale={c.s}>
-          <mesh position={[0, 0, 0]}>
-            <sphereGeometry args={[5.5, 10, 8]} />
-            <meshBasicMaterial color="#ffffff" transparent opacity={0.92} />
-          </mesh>
-          <mesh position={[4.5, -0.6, 0.8]}>
-            <sphereGeometry args={[4.2, 10, 8]} />
-            <meshBasicMaterial color="#f8fafc" transparent opacity={0.9} />
-          </mesh>
-          <mesh position={[-4.2, -0.8, -0.6]}>
-            <sphereGeometry args={[4.0, 10, 8]} />
-            <meshBasicMaterial color="#f8fafc" transparent opacity={0.9} />
-          </mesh>
-          <mesh position={[1.5, 1.8, -1.2]}>
-            <sphereGeometry args={[3.8, 10, 8]} />
-            <meshBasicMaterial color="#ffffff" transparent opacity={0.94} />
-          </mesh>
+          <sprite position={[0, 0, 0]} scale={[20, 10, 1]}>
+            <spriteMaterial map={cloudTex} color="#ffffff" transparent opacity={0.86} depthWrite={false} fog />
+          </sprite>
+          <sprite position={[6.5, -0.8, 1.5]} scale={[15, 8.5, 1]}>
+            <spriteMaterial map={cloudTex} color="#f1f7fd" transparent opacity={0.78} depthWrite={false} fog />
+          </sprite>
+          <sprite position={[-6.0, -0.9, -1.2]} scale={[14, 7.8, 1]}>
+            <spriteMaterial map={cloudTex} color="#f4f9ff" transparent opacity={0.74} depthWrite={false} fog />
+          </sprite>
         </group>
       ))}
     </group>
