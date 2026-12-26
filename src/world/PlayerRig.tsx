@@ -2,77 +2,17 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Ecctrl, type EcctrlHandle } from "ecctrl";
-import { INTERACTABLES, OUTFIT_META, detectRegion, getTerrainHeight } from "../data/worldLayout";
+import { INTERACTABLES, detectRegion, getTerrainHeight } from "../data/worldLayout";
 import { useGameStore } from "../state/useGameStore";
-
-function PlayerBlockoutAvatar() {
-  const outfit = useGameStore((s) => s.outfit);
-  const meta = OUTFIT_META[outfit];
-
-  return (
-    <group position={[0, -1.14, 0]}>
-      {/* Legs */}
-      <mesh position={[-0.14, 0.44, 0]} castShadow>
-        <capsuleGeometry args={[0.1, 0.62, 6, 10]} />
-        <meshStandardMaterial color="#1f242a" roughness={0.88} />
-      </mesh>
-      <mesh position={[0.14, 0.44, 0]} castShadow>
-        <capsuleGeometry args={[0.1, 0.62, 6, 10]} />
-        <meshStandardMaterial color="#1f242a" roughness={0.88} />
-      </mesh>
-      {/* Torso */}
-      <mesh position={[0, 1.12, 0]} castShadow>
-        <capsuleGeometry args={[0.24, 0.52, 8, 12]} />
-        <meshStandardMaterial color={meta.primaryHex} roughness={0.78} metalness={outfit === "scrap" ? 0.45 : 0.12} />
-      </mesh>
-      {/* Quarry Raider white asymmetric shoulder plate */}
-      {outfit === "raider" && (
-        <mesh position={[0.3, 1.38, 0]} castShadow>
-          <sphereGeometry args={[0.16, 10, 10]} />
-          <meshStandardMaterial color="#e5e7eb" roughness={0.5} metalness={0.3} />
-        </mesh>
-      )}
-      {/* Scale armour pauldrons */}
-      {outfit === "scale" && (
-        <>
-          <mesh position={[-0.31, 1.38, 0]} castShadow>
-            <coneGeometry args={[0.16, 0.28, 6]} />
-            <meshStandardMaterial color="#8a8f7e" roughness={0.55} metalness={0.5} />
-          </mesh>
-          <mesh position={[0.31, 1.38, 0]} castShadow>
-            <coneGeometry args={[0.16, 0.28, 6]} />
-            <meshStandardMaterial color="#8a8f7e" roughness={0.55} metalness={0.5} />
-          </mesh>
-        </>
-      )}
-      {/* Backpack */}
-      <mesh position={[0, 1.15, -0.25]} castShadow>
-        <boxGeometry args={[0.38, 0.52, 0.2]} />
-        <meshStandardMaterial color={meta.accentHex} roughness={0.85} />
-      </mesh>
-      {/* Head */}
-      <mesh position={[0, 1.66, 0]} castShadow>
-        <sphereGeometry args={[0.17, 12, 12]} />
-        <meshStandardMaterial color={outfit === "scrap" ? "#7a442d" : "#c69474"} roughness={0.72} />
-      </mesh>
-      {/* Arms */}
-      <mesh position={[-0.31, 1.12, 0]} castShadow>
-        <capsuleGeometry args={[0.075, 0.48, 6, 8]} />
-        <meshStandardMaterial color={meta.primaryHex} roughness={0.82} />
-      </mesh>
-      <mesh position={[0.31, 1.12, 0]} castShadow>
-        <capsuleGeometry args={[0.075, 0.48, 6, 8]} />
-        <meshStandardMaterial color={meta.primaryHex} roughness={0.82} />
-      </mesh>
-    </group>
-  );
-}
+import { ScavengerAvatar } from "./characters/RiggedCharacter";
 
 export function PlayerRig() {
   const ecctrlRef = useRef<EcctrlHandle>(null);
   const keys = useRef<Record<string, boolean>>({});
-  const yawRef = useRef(0);
-  const pitchRef = useRef(0.32);
+  const yawRef = useRef(0.08);
+  const pitchRef = useRef(0.24);
+  const speedRef = useRef(0);
+  const headingRef = useRef(Math.PI);
   const dragging = useRef(false);
   const lastPointer = useRef({ x: 0, y: 0 });
   const raycaster = useMemo(() => {
@@ -104,8 +44,7 @@ export function PlayerRig() {
     const item = INTERACTABLES.find((x) => x.id === id);
     if (!item) return;
 
-    if (item.kind === "npc") openPanel({ type: "about" });
-    else if (item.kind === "resume") openPanel({ type: "about" });
+    if (item.kind === "npc" || item.kind === "resume") openPanel({ type: "about" });
     else if (item.kind === "wardrobe") openPanel({ type: "wardrobe" });
     else if (item.kind === "stash") openPanel({ type: "inventory" });
     else if (item.kind === "project" && item.refId) {
@@ -122,7 +61,6 @@ export function PlayerRig() {
     else if (item.kind === "postoffice") openPanel({ type: "contact" });
   };
 
-  // Keyboard & mouse-drag orbit bindings
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const code = e.code;
@@ -165,7 +103,7 @@ export function PlayerRig() {
       const dy = e.clientY - lastPointer.current.y;
       lastPointer.current = { x: e.clientX, y: e.clientY };
       yawRef.current -= dx * 0.0055;
-      pitchRef.current = THREE.MathUtils.clamp(pitchRef.current + dy * 0.0045, 0.08, 1.15);
+      pitchRef.current = THREE.MathUtils.clamp(pitchRef.current + dy * 0.0045, 0.06, 1.05);
     };
     const onPointerUp = () => {
       dragging.current = false;
@@ -188,7 +126,6 @@ export function PlayerRig() {
     };
   }, [gl]);
 
-  // Listen to touch interact trigger
   const touchInteract = useGameStore((s) => s.touchAction.interact);
   useEffect(() => {
     if (touchInteract) triggerInteract();
@@ -199,21 +136,22 @@ export function PlayerRig() {
     const ctrl = ecctrlRef.current;
     if (!ctrl || !ctrl.body) return;
 
-    // Handle Fast Travel / Unstuck Teleports
     let didTeleport = false;
     if (teleportQueue) {
       const [tx, ty, tz] = teleportQueue.position;
       const groundY = getTerrainHeight(tx, tz);
       ctrl.body.setTranslation({ x: tx, y: Math.max(ty, groundY + 1.4), z: tz }, true);
       ctrl.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      if (teleportQueue.yaw !== undefined) yawRef.current = teleportQueue.yaw;
+      if (teleportQueue.yaw !== undefined) {
+        yawRef.current = teleportQueue.yaw;
+        headingRef.current = teleportQueue.yaw + Math.PI;
+      }
       consumeTeleport();
       didTeleport = true;
     }
 
     const store = useGameStore.getState();
 
-    // Unstuck safety net
     const pos = ctrl.body.translation();
     if (pos.y < -25 || Math.abs(pos.x) > 276 || Math.abs(pos.z) > 276) {
       const safeX = THREE.MathUtils.clamp(pos.x, -260, 260);
@@ -222,7 +160,6 @@ export function PlayerRig() {
       ctrl.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     }
 
-    // Feed movement into Ecctrl (frozen while modal is open)
     if (activePanel) {
       ctrl.setMovement({
         forward: false,
@@ -235,14 +172,13 @@ export function PlayerRig() {
       });
     } else {
       const k = keys.current;
-      // Support Q/E? E is interact; ArrowLeft/ArrowRight rotate camera smoothly too
       if (k.ArrowLeft) yawRef.current += dt * 1.9;
       if (k.ArrowRight) yawRef.current -= dt * 1.9;
 
       const lookDelta = store.consumeTouchLookDelta();
       if (lookDelta.dx !== 0 || lookDelta.dy !== 0) {
         yawRef.current -= lookDelta.dx * 0.0055;
-        pitchRef.current = THREE.MathUtils.clamp(pitchRef.current + lookDelta.dy * 0.0045, 0.08, 1.15);
+        pitchRef.current = THREE.MathUtils.clamp(pitchRef.current + lookDelta.dy * 0.0045, 0.06, 1.05);
       }
 
       ctrl.setMovement({
@@ -256,11 +192,18 @@ export function PlayerRig() {
       });
     }
 
-    // Smooth 3rd-person follow camera + three-mesh-bvh raycast wall-clip prevention
-    const dist = 4.9;
-    const targetX = pos.x + Math.cos(yawRef.current) * 0.35;
-    const targetY = pos.y + 1.05;
-    const targetZ = pos.z - Math.sin(yawRef.current) * 0.35;
+    const linvel = ctrl.body.linvel();
+    const hSpeed = Math.hypot(linvel.x, linvel.z);
+    speedRef.current = hSpeed;
+    if (hSpeed > 0.35) {
+      headingRef.current = Math.atan2(linvel.x, linvel.z);
+    }
+
+    // Over-the-right-shoulder survival camera: ~4.0 m back, slightly right, smooth wall-clip prevention
+    const dist = 4.0;
+    const targetX = pos.x + Math.cos(yawRef.current) * 0.44;
+    const targetY = pos.y + 0.56;
+    const targetZ = pos.z - Math.sin(yawRef.current) * 0.44;
     targetVec.set(targetX, targetY, targetZ);
 
     const horizDist = dist * Math.cos(pitchRef.current);
@@ -283,18 +226,14 @@ export function PlayerRig() {
       });
       const hits = raycaster.intersectObjects(colliders, false);
       if (hits.length > 0 && hits[0].distance < rayLen) {
-        camDesired.copy(targetVec).addScaledVector(camDir, Math.max(0.8, hits[0].distance - 0.35));
+        camDesired.copy(targetVec).addScaledVector(camDir, Math.max(0.75, hits[0].distance - 0.32));
       }
     }
 
-    if (didTeleport) {
-      camera.position.copy(camDesired);
-    } else {
-      camera.position.lerp(camDesired, Math.min(1, dt * 14));
-    }
+    if (didTeleport) camera.position.copy(camDesired);
+    else camera.position.lerp(camDesired, Math.min(1, dt * 14));
     camera.lookAt(targetVec);
 
-    // Sync HUD telemetry + proximity interactables + radiation water check every ~80 ms
     hudSyncTimer.current += dt;
     if (hudSyncTimer.current >= 0.08) {
       const elapsed = hudSyncTimer.current;
@@ -307,7 +246,7 @@ export function PlayerRig() {
       updateSurvivalVitals(elapsed, inRadWater);
 
       let bestId: string | null = null;
-      let bestDist = 5.2;
+      let bestDist = 6.0;
       for (const item of INTERACTABLES) {
         const d = Math.hypot(pos.x - item.position[0], pos.z - item.position[2]);
         if (d < bestDist) {
@@ -321,21 +260,22 @@ export function PlayerRig() {
     }
   });
 
+  // Spawn at Greenwoods Trailhead so the quality slice is immediately visible on entry
   return (
     <Ecctrl
       ref={ecctrlRef}
       debug={false}
-      position={[0, 2.2, 10]}
+      position={[-2.0, getTerrainHeight(-2.0, -118) + 1.4, -118]}
       capsuleHalfHeight={0.5}
       capsuleRadius={0.38}
       floatHeight={0.28}
-      maxWalkVel={7.2}
-      maxRunVel={12.5}
-      jumpVel={5.5}
+      maxWalkVel={4.6}
+      maxRunVel={8.4}
+      jumpVel={5.4}
       slopeMaxAngle={1.08}
       autoBalance
     >
-      <PlayerBlockoutAvatar />
+      <ScavengerAvatar speedRef={speedRef} headingRef={headingRef} />
     </Ecctrl>
   );
 }

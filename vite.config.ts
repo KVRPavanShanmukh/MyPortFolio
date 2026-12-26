@@ -9,9 +9,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 3200,
     modulePreload: {
       resolveDependencies(_filename, deps) {
-        return deps.filter(
-          (dep) => !dep.includes("WorldExperience") && !dep.includes("three-core") && !dep.includes("physics"),
-        );
+        return deps.filter((dep) => !dep.includes("WorldExperience") && !dep.includes("rapier-wasm"));
       },
     },
     rollupOptions: {
@@ -28,11 +26,8 @@ export default defineConfig({
           ) {
             return "react-vendor";
           }
-          if (id.includes("node_modules/@dimforge/rapier3d") || id.includes("node_modules/@react-three/rapier")) {
-            return "physics";
-          }
-          if (id.includes("node_modules/three/") || id.includes("node_modules/@react-three/")) {
-            return "three-core";
+          if (id.includes("node_modules/@dimforge/rapier3d")) {
+            return "rapier-wasm";
           }
         },
       },

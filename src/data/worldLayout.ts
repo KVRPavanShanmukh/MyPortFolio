@@ -33,13 +33,16 @@ export interface WorldInteractableDef {
   refId?: string;
 }
 
+export function getTrailCenterX(z: number): number {
+  return -1.2 + Math.sin(z * 0.085) * 3.6 + Math.cos(z * 0.035) * 1.1;
+}
+
 export function getTerrainHeight(x: number, z: number): number {
   // Flat central Base Camp around (0, 0) radius 36m
   const distCamp = Math.hypot(x, z);
   const campFlat = Math.max(0, 1 - Math.max(0, distCamp - 28) / 22);
 
-  // Corridor flattening along North (x=0), West (z=0), East (z=0) roads
-  const northRoadMask = z < -18 && z > -240 ? Math.max(0, 1 - Math.abs(x) / 14) : 0;
+  // Corridor flattening along West (z=0) & East (z=0) roads
   const eastRoadMask = x > 18 && x < 245 ? Math.max(0, 1 - Math.abs(z) / 14) : 0;
   const westRoadMask = x < -18 && x > -255 ? Math.max(0, 1 - Math.abs(z) / 16) : 0;
 
@@ -49,23 +52,39 @@ export function getTerrainHeight(x: number, z: number): number {
     Math.sin(x * 0.08 + z * 0.05) * 0.75 +
     Math.cos(x * 0.015 - z * 0.02) * 1.4;
 
-  // Greenwoods (North, z < -80): gentle trail rise then depression into Radiation Zone (z < -215)
+  // Greenwoods (North, z < -65): sculpted sunken 3m dirt trail, wheel ruts, left stream flat, right mossy cliff, radio pad
   let greenwoodBias = 0;
-  if (z < -70) {
-    const northSlope = Math.min(1, (-z - 70) / 80);
-    // Right cliff ridge east of trail (greenwoods-1 rock wall)
-    const rightCliff = x > 14 && z > -225 && z < -95 ? Math.min(8.5, (x - 14) * 0.42) : 0;
-    // Left stream flat depression
-    const leftStream = x < -12 && x > -46 && z > -215 && z < -110 ? -1.1 : 0;
-    // Distant peak backdrop far north
-    const farPeak =
-      z < -290
-        ? Math.max(0, 34 - Math.hypot(x + 25, z + 335) * 0.55)
+  let greenwoodMask = 0;
+  if (z < -65) {
+    greenwoodMask = Math.min(1, (-z - 65) / 30);
+    const trailX = getTrailCenterX(z);
+    const dxTrail = x - trailX;
+    const absDx = Math.abs(dxTrail);
+
+    // Sunken ~3.2m trail + dual wheel ruts + slightly raised shoulders
+    const inTrail = Math.max(0, 1 - absDx / 2.2);
+    const rutLeft = Math.exp(-Math.pow((dxTrail + 0.72) / 0.28, 2));
+    const rutRight = Math.exp(-Math.pow((dxTrail - 0.72) / 0.28, 2));
+    const shoulder = Math.exp(-Math.pow((absDx - 2.35) / 0.9, 2)) * 0.24;
+    const trailOffset = -inTrail * 0.28 - (rutLeft + rutRight) * 0.075 + shoulder;
+
+    // Right-side rising rocky cliff wall along the trail (greenwoods-1)
+    const rightCliff =
+      dxTrail > 4.2 && z > -220 && z < -90
+        ? Math.min(9.5, Math.pow(dxTrail - 4.2, 1.18) * 0.45 + Math.sin(z * 0.17) * 0.45)
         : 0;
-    // Radiation zone shallow basin around (-12, -245)
-    const radBasin =
-      z < -215 && x > -58 && x < 38 ? -1.8 * Math.min(1, (-z - 215) / 25) : 0;
-    greenwoodBias = northSlope * 1.6 + rightCliff + leftStream + farPeak + radBasin;
+
+    // Left-side wet rocky flat and shallow stream depression
+    const streamX = -15.5 + Math.sin(z * 0.065) * 2.4;
+    const distStream = Math.abs(x - streamX);
+    const streamDip = z > -215 && z < -98 ? -Math.max(0, 1 - distStream / 5.8) * 1.15 : 0;
+
+    // Gentle north rise + distant mountain backdrop far north
+    const northSlope = Math.min(1.5, (-z - 65) / 70);
+    const farPeak = z < -280 ? Math.max(0, 32 - Math.hypot(x + 25, z + 335) * 0.55) : 0;
+    const radBasin = z < -215 && x > -58 && x < 38 ? -1.8 * Math.min(1, (-z - 215) / 25) : 0;
+
+    greenwoodBias = northSlope + trailOffset + rightCliff + streamDip + farPeak + radBasin;
   }
 
   // Burlington (West, x < -85): mostly level town plateau
@@ -81,9 +100,17 @@ export function getTerrainHeight(x: number, z: number): number {
     quarryBias = qRise + pitDip + ridgeWall;
   }
 
-  // Combine flat masks so roads & Burlington town square remain comfortably drivable/walkable
-  const flatFactor = Math.max(campFlat, northRoadMask * 0.78, eastRoadMask * 0.72, westRoadMask * 0.92, burlingtonMask * 0.85);
-  const raw = hillNoise * (1 - flatFactor * 0.88) + greenwoodBias + quarryBias;
+  const flatFactor = Math.max(campFlat, eastRoadMask * 0.72, westRoadMask * 0.92, burlingtonMask * 0.85, greenwoodMask * 0.55);
+  let raw = hillNoise * (1 - flatFactor * 0.88) + greenwoodBias + quarryBias;
+
+  // Carve a smooth, gently sloped dirt pad for the Radio Station at (6.5, -142) matching trail height
+  const padDist = Math.hypot(x - 6.5, z + 142);
+  if (padDist < 11.0) {
+    const padBlend = Math.max(0, 1 - Math.max(0, padDist - 5.2) / 5.8);
+    const padHeight = 0.92;
+    raw = raw * (1 - padBlend) + padHeight * padBlend;
+  }
+
   return Number(raw.toFixed(3));
 }
 
@@ -172,8 +199,8 @@ export const OUTFIT_META: Record<
 
 export const FAST_TRAVEL_POINTS: FastTravelPoint[] = [
   { id: "ft-basecamp", label: "Base Camp (About & CV)", region: "basecamp", position: [0, 2, 10], yaw: 0, category: "hub" },
-  { id: "ft-greenwoods", label: "Greenwoods Trailhead", region: "greenwoods", position: [0, 2.5, -110], yaw: 0, category: "project" },
-  { id: "ft-ledger", label: "01 Distributed Ledger Masts", region: "greenwoods", position: [24, 3, -152], yaw: -0.5, category: "project" },
+  { id: "ft-greenwoods", label: "Greenwoods Trailhead", region: "greenwoods", position: [-2.0, 2.5, -118], yaw: 0.06, category: "project" },
+  { id: "ft-ledger", label: "01 Distributed Ledger Radio Station", region: "greenwoods", position: [-6.6, 2.5, -125.0], yaw: -0.68, category: "project" },
   { id: "ft-radzone", label: "02 SelectShans (Radiation Zone)", region: "radiation", position: [-6, 1.5, -228], yaw: 0.4, category: "project" },
   { id: "ft-khata", label: "03 My Khata Trader Stall", region: "greenwoods", position: [20, 3, -124], yaw: -0.4, category: "project" },
   { id: "ft-lexitree", label: "04 LexiTree Grove", region: "greenwoods", position: [-20, 3, -184], yaw: 0.5, category: "project" },
@@ -195,7 +222,7 @@ export const INTERACTABLES: WorldInteractableDef[] = [
 
   // Greenwoods (Projects)
   { id: "int-loot-mound", label: "Field Cache Mound", hint: "Scavenge starter supplies & lore", region: "greenwoods", position: [-5.5, 0, -142], kind: "loot", refId: "lore-gw-1" },
-  { id: "int-proj-ledger", label: "01 Distributed Ledger Radio Masts", hint: "Inspect Project 01 + Consensus Demo", region: "greenwoods", position: [28, 0, -158], kind: "project", refId: "ledger-abm" },
+  { id: "int-proj-ledger", label: "01 Distributed Ledger Radio Station", hint: "Inspect Project 01 (Agent-Based Modelling)", region: "greenwoods", position: [4.2, 0, -141.5], kind: "project", refId: "ledger-abm" },
   { id: "int-proj-selectshans", label: "02 SelectShans Container Bunker", hint: "Inspect Project 02 + Ransomware Demo", region: "radiation", position: [-14, 0, -240], kind: "project", refId: "selectshans" },
   { id: "int-proj-khata", label: "03 My Khata Trader Stall", hint: "Inspect Project 03 + Ledger OTP Demo", region: "greenwoods", position: [25, 0, -126], kind: "project", refId: "my-khata" },
   { id: "int-proj-lexitree", label: "04 LexiTree Giant Tree", hint: "Inspect Project 04 + AVL Tree Demo", region: "greenwoods", position: [-26, 0, -190], kind: "project", refId: "lexitree" },
