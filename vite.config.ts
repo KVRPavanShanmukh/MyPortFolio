@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -7,22 +8,18 @@ export default defineConfig({
   build: {
     target: "es2022",
     chunkSizeWarningLimit: 3200,
-    modulePreload: {
-      resolveDependencies(_filename, deps) {
-        return deps.filter((dep) => !dep.includes("WorldExperience") && !dep.includes("rapier-wasm"));
-      },
-    },
     rollupOptions: {
+      input: {
+        main: resolve(__dirname, "index.html"),
+        world: resolve(__dirname, "world.html"),
+      },
       output: {
         manualChunks(id) {
           if (
-            id.includes("vite/preload-helper") ||
-            id.includes("vite/modulepreload-polyfill") ||
             id.includes("node_modules/react/") ||
             id.includes("node_modules/react-dom/") ||
             id.includes("node_modules/scheduler/") ||
-            id.includes("node_modules/zustand/") ||
-            id.includes("node_modules/use-sync-external-store/")
+            id.includes("node_modules/zustand/")
           ) {
             return "react-vendor";
           }

@@ -1,29 +1,56 @@
-import { useEffect, useMemo, useRef } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Ecctrl, type EcctrlHandle } from "ecctrl";
-import { INTERACTABLES, detectRegion, getTerrainHeight } from "../data/worldLayout";
+import { CapsuleCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
+import {
+  INTERACTABLES,
+  detectRegion,
+  getTerrainHeight,
+  isInRadiationZone,
+  worldToAreaLocal,
+  type WorldInteractableDef,
+} from "../data/worldLayout";
 import { useGameStore } from "../state/useGameStore";
-import { ScavengerAvatar } from "./characters/RiggedCharacter";
+import { isTouchDevice } from "../utils/webgl";
+import { ScavengerOnHoverboard } from "./RiggedCharacter";
+
+const HOVER_SPEED = 10.0; // ~4.5s for 45m entrance
+const BOOST_SPEED = 16.0; // ~2.8s for 45m entrance
+const JUMP_VEL = 5.8;
+
+export function openInteractable(item: WorldInteractableDef) {
+  if (document.pointerLockElement) {
+    document.exitPointerLock();
+  }
+  const openPanel = useGameStore.getState().openPanel;
+  if (item.kind === "about" || item.kind === "resume") openPanel({ type: "about" });
+  else if (item.kind === "project" && item.refId) openPanel({ type: "project", projectId: item.refId });
+  else if (item.kind === "skill-cluster" && item.refId) openPanel({ type: "skills", clusterId: item.refId });
+  else if (item.kind === "experience" && item.refId) openPanel({ type: "experience", expId: item.refId });
+  else if (item.kind === "school") openPanel({ type: "education" });
+  else if (item.kind === "supermarket-shelf") openPanel({ type: "credentials" });
+  else if (item.kind === "billboard") openPanel({ type: "profiles" });
+  else if (item.kind === "postoffice") openPanel({ type: "contact" });
+}
 
 export function PlayerRig() {
-  const ecctrlRef = useRef<EcctrlHandle>(null);
+  const bodyRef = useRef<RapierRigidBody>(null);
   const keys = useRef<Record<string, boolean>>({});
-  const yawRef = useRef(0.08);
-  const pitchRef = useRef(0.24);
+  const shiftHeldRef = useRef(false);
+  const yawRef = useRef(0);
+  const pitchRef = useRef(0.26);
   const speedRef = useRef(0);
   const headingRef = useRef(Math.PI);
-  const dragging = useRef(false);
-  const lastPointer = useRef({ x: 0, y: 0 });
-  const raycaster = useMemo(() => {
-    const r = new THREE.Raycaster();
-    r.firstHitOnly = true;
-    return r;
-  }, []);
+  const boostingRef = useRef(false);
+  const hudSyncTimer = useRef(0);
+  const jumpCooldown = useRef(0);
+  const touchDragging = useRef(false);
+  const lastTouch = useRef({ x: 0, y: 0 });
+
+  const raycaster = useMemo(() => new THREE.Raycaster(), []);
   const targetVec = useMemo(() => new THREE.Vector3(), []);
   const camDesired = useMemo(() => new THREE.Vector3(), []);
   const camDir = useMemo(() => new THREE.Vector3(), []);
-  const hudSyncTimer = useRef(0);
 
   const { camera, gl, scene } = useThree();
 
@@ -32,116 +59,125 @@ export function PlayerRig() {
   const consumeTeleport = useGameStore((s) => s.consumeTeleport);
   const setPlayerTransform = useGameStore((s) => s.setPlayerTransform);
   const setNearestInteractable = useGameStore((s) => s.setNearestInteractable);
-  const openPanel = useGameStore((s) => s.openPanel);
-  const markProjectDiscovered = useGameStore((s) => s.markProjectDiscovered);
-  const markLoreCollected = useGameStore((s) => s.markLoreCollected);
-  const pushRadio = useGameStore((s) => s.pushRadio);
-  const updateSurvivalVitals = useGameStore((s) => s.updateSurvivalVitals);
+  const setPointerLocked = useGameStore((s) => s.setPointerLocked);
+  const stepVitals = useGameStore((s) => s.stepVitals);
 
-  const triggerInteract = () => {
+  const triggerInteract = useCallback(() => {
     const id = useGameStore.getState().nearestInteractableId;
     if (!id) return;
     const item = INTERACTABLES.find((x) => x.id === id);
-    if (!item) return;
+    if (item) openInteractable(item);
+  }, []);
 
-    if (item.kind === "npc" || item.kind === "resume") openPanel({ type: "about" });
-    else if (item.kind === "wardrobe") openPanel({ type: "wardrobe" });
-    else if (item.kind === "stash") openPanel({ type: "inventory" });
-    else if (item.kind === "project" && item.refId) {
-      markProjectDiscovered(item.refId);
-      openPanel({ type: "project", projectId: item.refId });
-    } else if (item.kind === "loot" && item.refId) {
-      markLoreCollected(item.refId);
-      pushRadio("Field Log", `Looted ${item.label} (+20 XP). Inspect Lore inside Inventory [I].`);
-    } else if (item.kind === "skill-cluster") openPanel({ type: "skills", clusterId: item.refId });
-    else if (item.kind === "minecart") openPanel({ type: "experience" });
-    else if (item.kind === "school") openPanel({ type: "education" });
-    else if (item.kind === "supermarket-shelf") openPanel({ type: "credentials" });
-    else if (item.kind === "billboard") openPanel({ type: "profiles" });
-    else if (item.kind === "postoffice") openPanel({ type: "contact" });
-  };
+  // Release pointer lock whenever a panel opens
+  useEffect(() => {
+    if (activePanel && document.pointerLockElement) {
+      document.exitPointerLock();
+    }
+  }, [activePanel]);
 
   useEffect(() => {
+    const canvas = gl.domElement;
+    const touchOnly = isTouchDevice();
+
     const onKeyDown = (e: KeyboardEvent) => {
       const code = e.code;
       keys.current[code] = true;
+      shiftHeldRef.current = e.shiftKey;
 
       const state = useGameStore.getState();
       if (code === "Escape") {
         if (state.activePanel) state.closePanel();
-        else state.openPanel({ type: "menu" });
         return;
       }
       if (state.activePanel) return;
 
       if (code === "KeyE") triggerInteract();
-      else if (code === "KeyM") state.openPanel({ type: "map" });
-      else if (code === "KeyI") state.openPanel({ type: "inventory" });
-      else if (code.startsWith("Digit")) {
-        const idx = Number(code.replace("Digit", "")) - 1;
-        if (idx >= 0 && idx < 6) {
-          state.setActiveHotbar(idx);
-          state.healFromHotbar(idx);
-        }
+      else if (code === "KeyQ") state.useInhaler();
+      else if (code === "KeyM") {
+        if (document.pointerLockElement) document.exitPointerLock();
+        state.openPanel({ type: "map" });
       }
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
       keys.current[e.code] = false;
+      shiftHeldRef.current = e.shiftKey;
     };
 
-    const canvas = gl.domElement;
-    const onPointerDown = (e: PointerEvent) => {
-      if (e.button === 0 || e.button === 2) {
-        dragging.current = true;
-        lastPointer.current = { x: e.clientX, y: e.clientY };
+    const onCanvasClick = () => {
+      if (touchOnly || useGameStore.getState().activePanel) return;
+      if (document.pointerLockElement !== canvas) {
+        canvas.requestPointerLock?.();
       }
     };
-    const onPointerMove = (e: PointerEvent) => {
-      if (!dragging.current || useGameStore.getState().activePanel) return;
-      const dx = e.clientX - lastPointer.current.x;
-      const dy = e.clientY - lastPointer.current.y;
-      lastPointer.current = { x: e.clientX, y: e.clientY };
-      yawRef.current -= dx * 0.0055;
-      pitchRef.current = THREE.MathUtils.clamp(pitchRef.current + dy * 0.0045, 0.06, 1.05);
+
+    const onPointerLockChange = () => {
+      setPointerLocked(document.pointerLockElement === canvas);
     };
-    const onPointerUp = () => {
-      dragging.current = false;
+
+    const onMouseMove = (e: MouseEvent) => {
+      if (useGameStore.getState().activePanel) return;
+      if (document.pointerLockElement === canvas) {
+        yawRef.current -= e.movementX * 0.0024;
+        // Allow looking down behind board to look all the way up at sky & clouds (-0.65 rad)
+        pitchRef.current = THREE.MathUtils.clamp(pitchRef.current + e.movementY * 0.0022, -0.65, 1.05);
+      }
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (useGameStore.getState().activePanel || e.touches.length === 0) return;
+      const t = e.touches[0];
+      touchDragging.current = true;
+      lastTouch.current = { x: t.clientX, y: t.clientY };
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!touchDragging.current || useGameStore.getState().activePanel || e.touches.length === 0) return;
+      const t = e.touches[0];
+      const dx = t.clientX - lastTouch.current.x;
+      const dy = t.clientY - lastTouch.current.y;
+      lastTouch.current = { x: t.clientX, y: t.clientY };
+      yawRef.current -= dx * 0.0055;
+      pitchRef.current = THREE.MathUtils.clamp(pitchRef.current + dy * 0.0045, -0.65, 1.05);
+    };
+    const onTouchEnd = () => {
+      touchDragging.current = false;
     };
 
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
-    canvas.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", onPointerUp);
+    canvas.addEventListener("click", onCanvasClick);
+    document.addEventListener("pointerlockchange", onPointerLockChange);
+    document.addEventListener("mousemove", onMouseMove);
+    canvas.addEventListener("touchstart", onTouchStart, { passive: true });
+    canvas.addEventListener("touchmove", onTouchMove, { passive: true });
+    canvas.addEventListener("touchend", onTouchEnd);
 
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
-      canvas.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointercancel", onPointerUp);
+      canvas.removeEventListener("click", onCanvasClick);
+      document.removeEventListener("pointerlockchange", onPointerLockChange);
+      document.removeEventListener("mousemove", onMouseMove);
+      canvas.removeEventListener("touchstart", onTouchStart);
+      canvas.removeEventListener("touchmove", onTouchMove);
+      canvas.removeEventListener("touchend", onTouchEnd);
     };
-  }, [gl]);
-
-  const touchInteract = useGameStore((s) => s.touchAction.interact);
-  useEffect(() => {
-    if (touchInteract) triggerInteract();
-  }, [touchInteract]);
+  }, [gl, setPointerLocked, triggerInteract]);
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
-    const ctrl = ecctrlRef.current;
-    if (!ctrl || !ctrl.body) return;
+    const body = bodyRef.current;
+    if (!body) return;
+
+    if (jumpCooldown.current > 0) jumpCooldown.current -= dt;
 
     let didTeleport = false;
     if (teleportQueue) {
       const [tx, ty, tz] = teleportQueue.position;
       const groundY = getTerrainHeight(tx, tz);
-      ctrl.body.setTranslation({ x: tx, y: Math.max(ty, groundY + 1.4), z: tz }, true);
-      ctrl.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      body.setTranslation({ x: tx, y: Math.max(ty, groundY + 0.15), z: tz }, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       if (teleportQueue.yaw !== undefined) {
         yawRef.current = teleportQueue.yaw;
         headingRef.current = teleportQueue.yaw + Math.PI;
@@ -151,67 +187,100 @@ export function PlayerRig() {
     }
 
     const store = useGameStore.getState();
+    const pos = body.translation();
 
-    const pos = ctrl.body.translation();
-    if (pos.y < -25 || Math.abs(pos.x) > 276 || Math.abs(pos.z) > 276) {
-      const safeX = THREE.MathUtils.clamp(pos.x, -260, 260);
-      const safeZ = THREE.MathUtils.clamp(pos.z, -260, 260);
-      ctrl.body.setTranslation({ x: safeX, y: getTerrainHeight(safeX, safeZ) + 2, z: safeZ }, true);
-      ctrl.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    // Bounds safety net
+    if (pos.y < -15 || Math.hypot(pos.x, pos.z) > 135) {
+      const len = Math.hypot(pos.x, pos.z) || 1;
+      const safeX = len > 135 ? (pos.x / len) * 125 : pos.x;
+      const safeZ = len > 135 ? (pos.z / len) * 125 : pos.z;
+      body.setTranslation({ x: safeX, y: getTerrainHeight(safeX, safeZ) + 0.5, z: safeZ }, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     }
 
-    if (activePanel) {
-      ctrl.setMovement({
-        forward: false,
-        backward: false,
-        leftward: false,
-        rightward: false,
-        run: false,
-        jump: false,
-        joystick: { x: 0, y: 0 },
-      });
+    const curVel = body.linvel();
+    const inRad = isInRadiationZone(pos.x, pos.z);
+    let isBoosting = false;
+
+    if (activePanel || store.fadingOut) {
+      body.setLinvel({ x: 0, y: curVel.y, z: 0 }, true);
+      speedRef.current = 0;
+      boostingRef.current = false;
     } else {
       const k = keys.current;
-      if (k.ArrowLeft) yawRef.current += dt * 1.9;
-      if (k.ArrowRight) yawRef.current -= dt * 1.9;
+      const inForward = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + store.touchMove.y;
+      const inRight = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + store.touchMove.x;
 
-      const lookDelta = store.consumeTouchLookDelta();
-      if (lookDelta.dx !== 0 || lookDelta.dy !== 0) {
-        yawRef.current -= lookDelta.dx * 0.0055;
-        pitchRef.current = THREE.MathUtils.clamp(pitchRef.current + lookDelta.dy * 0.0045, 0.06, 1.05);
+      const inputMag = Math.hypot(inRight, inForward);
+      const wantsBoost = Boolean(k.ShiftLeft || k.ShiftRight || shiftHeldRef.current || store.touchMove.sprint);
+      isBoosting = wantsBoost && inputMag > 0.05 && store.ep > 0.5;
+      boostingRef.current = isBoosting;
+
+      if (inputMag > 0.05) {
+        const clampedMag = Math.min(1, inputMag);
+        const nx = inRight / inputMag;
+        const nz = inForward / inputMag;
+
+        const fwdX = -Math.sin(yawRef.current);
+        const fwdZ = -Math.cos(yawRef.current);
+        const rightX = Math.cos(yawRef.current);
+        const rightZ = -Math.sin(yawRef.current);
+
+        const dirX = fwdX * nz + rightX * nx;
+        const dirZ = fwdZ * nz + rightZ * nx;
+
+        const targetSpeed = (isBoosting ? BOOST_SPEED : HOVER_SPEED) * clampedMag;
+        const targetVx = dirX * targetSpeed;
+        const targetVz = dirZ * targetSpeed;
+
+        const smooth = Math.min(1, dt * 14);
+        const vx = THREE.MathUtils.lerp(curVel.x, targetVx, smooth);
+        const vz = THREE.MathUtils.lerp(curVel.z, targetVz, smooth);
+
+        let vy = curVel.y;
+        const groundY = getTerrainHeight(pos.x, pos.z);
+        const grounded = pos.y <= groundY + 0.35 && Math.abs(curVel.y) < 1.8;
+        if ((k.Space || store.touchJump) && grounded && jumpCooldown.current <= 0) {
+          vy = JUMP_VEL;
+          jumpCooldown.current = 0.35;
+        }
+
+        body.setLinvel({ x: vx, y: vy, z: vz }, true);
+        speedRef.current = Math.hypot(vx, vz);
+        headingRef.current = Math.atan2(dirX, dirZ);
+      } else {
+        let vy = curVel.y;
+        const groundY = getTerrainHeight(pos.x, pos.z);
+        const grounded = pos.y <= groundY + 0.35 && Math.abs(curVel.y) < 1.8;
+        if ((k.Space || store.touchJump) && grounded && jumpCooldown.current <= 0) {
+          vy = JUMP_VEL;
+          jumpCooldown.current = 0.35;
+        }
+        body.setLinvel({ x: 0, y: vy, z: 0 }, true);
+        speedRef.current = 0;
       }
 
-      ctrl.setMovement({
-        forward: Boolean(k.KeyW || k.ArrowUp),
-        backward: Boolean(k.KeyS || k.ArrowDown),
-        leftward: Boolean(k.KeyA),
-        rightward: Boolean(k.KeyD),
-        run: Boolean(k.ShiftLeft || k.ShiftRight || store.touchMove.sprint),
-        jump: Boolean(k.Space || store.touchAction.jump),
-        joystick: { x: store.touchMove.x, y: store.touchMove.y },
-      });
+      stepVitals(Math.min(rawDt, 0.25), inRad, isBoosting);
     }
 
-    const linvel = ctrl.body.linvel();
-    const hSpeed = Math.hypot(linvel.x, linvel.z);
-    speedRef.current = hSpeed;
-    if (hSpeed > 0.35) {
-      headingRef.current = Math.atan2(linvel.x, linvel.z);
-    }
+    // Check if inside Burlington Supermarket (local center (10, -5), size ~14x13m) so camera brings in closer under permanent roof
+    const [bLocX, bLocZ] = worldToAreaLocal("burlington", pos.x, pos.z);
+    const inSupermarket = bLocX > 3.2 && bLocX < 16.8 && bLocZ > -11.5 && bLocZ < 1.5;
 
-    // Over-the-right-shoulder survival camera: ~4.0 m back, slightly right, smooth wall-clip prevention
-    const dist = 4.0;
-    const targetX = pos.x + Math.cos(yawRef.current) * 0.44;
-    const targetY = pos.y + 0.56;
-    const targetZ = pos.z - Math.sin(yawRef.current) * 0.44;
-    targetVec.set(targetX, targetY, targetZ);
+    const dist = inSupermarket ? 2.45 : 4.9;
+    const lookHeight = inSupermarket ? 1.5 : 1.55;
+    targetVec.set(pos.x, pos.y + lookHeight, pos.z);
 
     const horizDist = dist * Math.cos(pitchRef.current);
     const vertDist = dist * Math.sin(pitchRef.current);
+    const groundAtCam = getTerrainHeight(
+      targetVec.x + Math.sin(yawRef.current) * horizDist,
+      targetVec.z + Math.cos(yawRef.current) * horizDist,
+    );
     camDesired.set(
-      targetX + Math.sin(yawRef.current) * horizDist,
-      targetY + vertDist,
-      targetZ + Math.cos(yawRef.current) * horizDist,
+      targetVec.x + Math.sin(yawRef.current) * horizDist,
+      Math.max(groundAtCam + 0.45, targetVec.y + vertDist),
+      targetVec.z + Math.cos(yawRef.current) * horizDist,
     );
 
     camDir.subVectors(camDesired, targetVec);
@@ -226,7 +295,7 @@ export function PlayerRig() {
       });
       const hits = raycaster.intersectObjects(colliders, false);
       if (hits.length > 0 && hits[0].distance < rayLen) {
-        camDesired.copy(targetVec).addScaledVector(camDir, Math.max(0.75, hits[0].distance - 0.32));
+        camDesired.copy(targetVec).addScaledVector(camDir, Math.max(0.65, hits[0].distance - 0.3));
       }
     }
 
@@ -236,17 +305,12 @@ export function PlayerRig() {
 
     hudSyncTimer.current += dt;
     if (hudSyncTimer.current >= 0.08) {
-      const elapsed = hudSyncTimer.current;
       hudSyncTimer.current = 0;
-
       const region = detectRegion(pos.x, pos.z);
-      setPlayerTransform([pos.x, pos.y, pos.z], yawRef.current, region);
-
-      const inRadWater = region === "radiation" && pos.y < -0.5;
-      updateSurvivalVitals(elapsed, inRadWater);
+      setPlayerTransform([pos.x, pos.y, pos.z], yawRef.current, region, inSupermarket);
 
       let bestId: string | null = null;
-      let bestDist = 6.0;
+      let bestDist = 5.2;
       for (const item of INTERACTABLES) {
         const d = Math.hypot(pos.x - item.position[0], pos.z - item.position[2]);
         if (d < bestDist) {
@@ -260,22 +324,22 @@ export function PlayerRig() {
     }
   });
 
-  // Spawn at Greenwoods Trailhead so the quality slice is immediately visible on entry
+  const initialY = useMemo(() => getTerrainHeight(0, 8) + 0.3, []);
+
   return (
-    <Ecctrl
-      ref={ecctrlRef}
-      debug={false}
-      position={[-2.0, getTerrainHeight(-2.0, -118) + 1.4, -118]}
-      capsuleHalfHeight={0.5}
-      capsuleRadius={0.38}
-      floatHeight={0.28}
-      maxWalkVel={4.6}
-      maxRunVel={8.4}
-      jumpVel={5.4}
-      slopeMaxAngle={1.08}
-      autoBalance
+    <RigidBody
+      ref={bodyRef}
+      type="dynamic"
+      colliders={false}
+      position={[0, initialY, 8]}
+      enabledRotations={[false, false, false]}
+      linearDamping={0}
+      mass={1}
     >
-      <ScavengerAvatar speedRef={speedRef} headingRef={headingRef} />
-    </Ecctrl>
+      <CapsuleCollider args={[0.5, 0.36]} position={[0, 0.9, 0]} friction={0} restitution={0} />
+      <Suspense fallback={null}>
+        <ScavengerOnHoverboard speedRef={speedRef} headingRef={headingRef} boostingRef={boostingRef} />
+      </Suspense>
+    </RigidBody>
   );
 }

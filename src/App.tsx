@@ -1,63 +1,65 @@
 import { Suspense, lazy } from "react";
-import { useGameStore } from "./state/useGameStore";
-import { LandingOverlay } from "./ui/LandingOverlay";
-import { QuickView } from "./quickview/QuickView";
 import { isWebGLAvailable } from "./utils/webgl";
 
 const WorldExperience = lazy(() => import("./world/WorldExperience"));
 
 export default function App() {
-  const screen = useGameStore((s) => s.screen);
-  const enterQuickView = useGameStore((s) => s.enterQuickView);
-
-  if (screen === "quickview") {
-    return <QuickView />;
-  }
-
-  if (screen === "world") {
-    if (!isWebGLAvailable()) {
-      return <QuickView />;
-    }
+  if (!isWebGLAvailable()) {
     return (
-      <Suspense
-        fallback={
-          <div
+      <div
+        style={{
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+          background: "#f8fafc",
+          color: "#0f172a",
+          padding: "24px",
+          textAlign: "center",
+        }}
+      >
+        <div>
+          <h2 style={{ fontFamily: "Outfit, sans-serif", marginBottom: 8 }}>WebGL is required for the 3D World</h2>
+          <p style={{ color: "#475569", marginBottom: 18 }}>
+            Your browser does not currently support WebGL rendering.
+          </p>
+          <a
+            href="./index.html"
             style={{
-              minHeight: "100vh",
-              display: "grid",
-              placeItems: "center",
-              background: "#0b1016",
-              color: "#e2e8f0",
-              padding: "24px",
-              textAlign: "center",
+              display: "inline-block",
+              padding: "12px 24px",
+              borderRadius: 999,
+              background: "linear-gradient(135deg, #2563eb 0%, #e11d48 100%)",
+              color: "#ffffff",
+              fontWeight: 700,
+              textDecoration: "none",
             }}
           >
-            <div>
-              <h2 style={{ fontFamily: "Outfit, sans-serif", marginBottom: 8 }}>Initializing 3D Survival World...</h2>
-              <p style={{ color: "#94a3b8", marginBottom: 16 }}>Loading physics, terrain, and HUD modules.</p>
-              <button
-                type="button"
-                onClick={enterQuickView}
-                style={{
-                  padding: "10px 18px",
-                  borderRadius: 10,
-                  border: "1px solid #475569",
-                  background: "#1e293b",
-                  color: "#f8fafc",
-                  cursor: "pointer",
-                  fontWeight: 700,
-                }}
-              >
-                Switch to Quick View (2D)
-              </button>
-            </div>
-          </div>
-        }
-      >
-        <WorldExperience />
-      </Suspense>
+            Back to portfolio
+          </a>
+        </div>
+      </div>
     );
   }
 
-  return <LandingOverlay />;
+  return (
+    <Suspense
+      fallback={
+        <div
+          style={{
+            minHeight: "100vh",
+            display: "grid",
+            placeItems: "center",
+            background: "#7fa7c7",
+            color: "#ffffff",
+            fontFamily: "'Plus Jakarta Sans', sans-serif",
+            fontWeight: 700,
+          }}
+        >
+          Loading 3D world...
+        </div>
+      }
+    >
+      <WorldExperience />
+    </Suspense>
+  );
 }

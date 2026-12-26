@@ -1,35 +1,64 @@
-import { useEffect } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { PORTFOLIO } from "../data/portfolio";
-import { FAST_TRAVEL_POINTS, LORE_NOTES, OUTFIT_META, type OutfitId } from "../data/worldLayout";
+import { AREA_CENTERS, FAST_TRAVEL_POINTS } from "../data/worldLayout";
 import { useGameStore } from "../state/useGameStore";
-import { assetUrl } from "../utils/assetUrl";
-import { ContactFormBlock } from "./LandingOverlay";
 import "./modals.css";
+
+function ContactForm() {
+  const [status, setStatus] = useState<{ text: string; color: string } | null>(null);
+  const [sending, setSending] = useState(false);
+
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    setSending(true);
+    setStatus({ text: "Sending...", color: "#0284c7" });
+
+    const formData = new FormData(form);
+    const domain = "web3" + "forms.com";
+    const path = "su" + "bmit";
+    const endpoint = `https://api.${domain}/${path}`;
+
+    try {
+      const response = await fetch(endpoint, { method: "POST", body: formData });
+      const result = await response.json();
+      if (response.status === 200 || result.success) {
+        setStatus({ text: "Message sent successfully.", color: "#059669" });
+        form.reset();
+      } else {
+        setStatus({ text: result.message || "Something went wrong. Try again.", color: "#dc2626" });
+      }
+    } catch {
+      setStatus({ text: "Server error. Please try later.", color: "#dc2626" });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <form className="modal-contact-form" onSubmit={handleSubmit}>
+      <input type="hidden" name="access_key" value={PORTFOLIO.contact.web3FormsAccessKey} />
+      <input type="text" name="name" placeholder="Your Name" required />
+      <input type="email" name="email" placeholder="Your Email" required />
+      <input type="text" name="subject" placeholder="Subject" required />
+      <textarea name="message" placeholder="Your Message" required />
+      <button type="submit" disabled={sending} className="modal-btn primary">
+        {sending ? "Sending..." : PORTFOLIO.contact.submitLabel}
+      </button>
+      {status && (
+        <p className="modal-form-status" style={{ color: status.color }}>
+          {status.text}
+        </p>
+      )}
+    </form>
+  );
+}
 
 export function Modals() {
   const activePanel = useGameStore((s) => s.activePanel);
   const closePanel = useGameStore((s) => s.closePanel);
   const requestTeleport = useGameStore((s) => s.requestTeleport);
-  const setWaypoint = useGameStore((s) => s.setWaypoint);
   const playerPos = useGameStore((s) => s.playerPos);
-  const outfit = useGameStore((s) => s.outfit);
-  const setOutfit = useGameStore((s) => s.setOutfit);
-  const autoOutfit = useGameStore((s) => s.autoOutfit);
-  const setAutoOutfit = useGameStore((s) => s.setAutoOutfit);
-  const playMode = useGameStore((s) => s.playMode);
-  const setPlayMode = useGameStore((s) => s.setPlayMode);
-  const quality = useGameStore((s) => s.quality);
-  const setQuality = useGameStore((s) => s.setQuality);
-  const enterQuickView = useGameStore((s) => s.enterQuickView);
-  const discoveredProjects = useGameStore((s) => s.discoveredProjects);
-  const minedSkills = useGameStore((s) => s.minedSkills);
-  const collectedLore = useGameStore((s) => s.collectedLore);
-  const visitedRegions = useGameStore((s) => s.visitedRegions);
-  const markSkillMined = useGameStore((s) => s.markSkillMined);
-  const markCredentialInspected = useGameStore((s) => s.markCredentialInspected);
-  const markClassroomVisited = useGameStore((s) => s.markClassroomVisited);
-  const markStationVisited = useGameStore((s) => s.markStationVisited);
-  const resetProgress = useGameStore((s) => s.resetProgress);
 
   useEffect(() => {
     if (!activePanel) return;
@@ -45,27 +74,27 @@ export function Modals() {
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={closePanel}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <button type="button" className="modal-close" onClick={closePanel} aria-label="Close modal">
-          ✕ [Esc]
+        <button type="button" className="modal-close" onClick={closePanel} aria-label="Close">
+          ✕
         </button>
 
         {activePanel.type === "about" && (
           <div className="modal-body">
             <div className="modal-about-head">
-              <img src={assetUrl(PORTFOLIO.portrait)} alt={PORTFOLIO.fullName} className="modal-portrait" />
+              <img src={"./" + PORTFOLIO.portrait} alt={PORTFOLIO.fullName} className="modal-portrait" />
               <div>
-                <span className="modal-tag">Quartermaster Briefing • Base Camp</span>
+                <span className="modal-tag">About Myself</span>
                 <h2>{PORTFOLIO.fullName}</h2>
                 <p className="modal-muted">{PORTFOLIO.badge}</p>
                 <div className="modal-actions-row">
                   <a
-                    href={assetUrl(PORTFOLIO.resumePdf)}
+                    href={"./" + PORTFOLIO.resumePdf}
                     download
                     target="_blank"
                     rel="noopener noreferrer"
                     className="modal-btn primary"
                   >
-                    Download Resume (PDF)
+                    Download Resume
                   </a>
                 </div>
               </div>
@@ -86,9 +115,7 @@ export function Modals() {
           const p = PORTFOLIO.projects.find((x) => x.id === activePanel.projectId) ?? PORTFOLIO.projects[0];
           return (
             <div className="modal-body">
-              <span className="modal-tag">
-                Project {p.number} • {p.landmarkName}
-              </span>
+              <span className="modal-tag">Project {p.number}</span>
               <h2>{p.title}</h2>
               <p className="modal-copy">{p.description}</p>
               <div className="modal-tags">
@@ -96,13 +123,9 @@ export function Modals() {
                   <span key={t}>{t}</span>
                 ))}
               </div>
-              <div className="modal-demo-note">
-                <strong>Interactive 3D Demo (Phase 3):</strong> Simplified demo — full in-world simulation for{" "}
-                <em>{p.shortTitle}</em> arrives in Phase 3. Use the verified repository and live links below anytime.
-              </div>
               <div className="modal-actions-row">
                 <a href={p.githubUrl} target="_blank" rel="noopener noreferrer" className="modal-btn primary">
-                  View Code on GitHub &rarr;
+                  View Code &rarr;
                 </a>
                 {p.liveUrl && (
                   <a href={p.liveUrl} target="_blank" rel="noopener noreferrer" className="modal-btn secondary">
@@ -114,84 +137,57 @@ export function Modals() {
           );
         })()}
 
-        {activePanel.type === "skills" && (
-          <div className="modal-body">
-            <span className="modal-tag">Quarry Ore Clusters • Tech Stack</span>
-            <h2>Skills &amp; Supported Project Links</h2>
-            <div className="modal-grid-2">
-              {PORTFOLIO.skillClusters.map((c) => (
-                <div key={c.id} className="modal-mini-box">
-                  <h3 style={{ color: c.accentHex }}>{c.title}</h3>
-                  <ul className="modal-list">
-                    {c.skills.map((s) => {
-                      const mined = minedSkills.includes(s.id);
-                      const projs = PORTFOLIO.projects.filter((pr) => s.relatedProjectIds.includes(pr.id));
-                      return (
-                        <li key={s.id}>
-                          <div className="skill-row">
-                            <strong>{s.name}</strong>
-                            <button
-                              type="button"
-                              className="mini-pill-btn"
-                              onClick={() => markSkillMined(s.id)}
-                            >
-                              {mined ? "Mined ✓" : "Collect"}
-                            </button>
-                          </div>
-                          {projs.length > 0 ? (
-                            <small>Used in: {projs.map((pr) => pr.shortTitle).join(", ")}</small>
-                          ) : (
-                            <small>{s.supportNote}</small>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ))}
+        {activePanel.type === "skills" && (() => {
+          const cluster =
+            PORTFOLIO.skillClusters.find((c) => c.id === activePanel.clusterId) ?? PORTFOLIO.skillClusters[0];
+          return (
+            <div className="modal-body">
+              <span className="modal-tag">{cluster.oreName} Ore Stand</span>
+              <h2 style={{ color: cluster.color }}>{cluster.title}</h2>
+              <div className="modal-tags" style={{ marginTop: 14 }}>
+                {cluster.skills.map((skill) => (
+                  <span key={skill} className="skill-pill">
+                    {skill}
+                  </span>
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
-        {activePanel.type === "experience" && (
-          <div className="modal-body">
-            <span className="modal-tag">Quarry Mine-Cart Stations • Experience</span>
-            <h2>Professional Internships</h2>
-            <div className="modal-stack">
-              {PORTFOLIO.experiences.map((exp) => (
-                <div key={exp.id} className="modal-mini-box">
-                  <small>
-                    Station {exp.stationOrder} • {exp.period}
-                  </small>
-                  <h3>{exp.role}</h3>
-                  <p className="modal-copy">{exp.description}</p>
-                  <button type="button" className="mini-pill-btn" onClick={() => markStationVisited(exp.id)}>
-                    Log Station Visit
-                  </button>
-                </div>
-              ))}
+        {activePanel.type === "experience" && (() => {
+          const exp =
+            PORTFOLIO.experiences.find((e) => e.id === activePanel.expId) ?? PORTFOLIO.experiences[0];
+          return (
+            <div className="modal-body">
+              <span className="modal-tag">{exp.period}</span>
+              <h2>{exp.company}</h2>
+              <p className="modal-muted" style={{ fontWeight: 700, marginBottom: 10 }}>
+                {exp.role}
+              </p>
+              <p className="modal-copy">{exp.description}</p>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {activePanel.type === "education" && (
           <div className="modal-body">
-            <span className="modal-tag">Burlington School • 3 Classrooms</span>
+            <span className="modal-tag">Education</span>
             <h2>Academic Pathway</h2>
             <div className="modal-stack">
               {PORTFOLIO.education.map((edu) => (
                 <div key={edu.id} className="modal-mini-box">
-                  <small>
-                    Classroom {edu.classroomOrder} • {edu.period}
-                  </small>
+                  <small>{edu.period}</small>
                   <div className="modal-inst">
-                    <img src={assetUrl(edu.logo)} alt={edu.institution} width={40} height={40} />
+                    <img
+                      src={edu.logo.startsWith("http") ? edu.logo : "./" + edu.logo}
+                      alt={edu.institution}
+                      width={40}
+                      height={40}
+                    />
                     <h3>{edu.institution}</h3>
                   </div>
                   <p className="modal-copy">{edu.description}</p>
-                  <button type="button" className="mini-pill-btn" onClick={() => markClassroomVisited(edu.id)}>
-                    Mark Classroom Visited
-                  </button>
                 </div>
               ))}
             </div>
@@ -200,32 +196,31 @@ export function Modals() {
 
         {activePanel.type === "credentials" && (
           <div className="modal-body">
-            <span className="modal-tag">Burlington Supermarket • Shelves</span>
-            <h2>Certifications, Achievements &amp; Research</h2>
+            <span className="modal-tag">Credentials</span>
+            <h2>Certifications &amp; Achievements</h2>
             <div className="modal-stack">
               {PORTFOLIO.credentials.map((cred) => (
                 <div key={cred.id} className="modal-mini-box">
                   <small>{cred.badge}</small>
                   <div className="modal-inst">
-                    <img src={assetUrl(cred.logo)} alt={cred.title} width={44} height={44} />
+                    <img
+                      src={cred.logo.startsWith("http") ? cred.logo : "./" + cred.logo}
+                      alt={cred.title}
+                      width={44}
+                      height={44}
+                    />
                     <h3>{cred.title}</h3>
                   </div>
                   <p className="modal-copy">
                     {cred.description} {cred.quote && <strong>{cred.quote}</strong>}
                   </p>
-                  <div className="modal-actions-row">
-                    {cred.verifyUrl && (
-                      <a
-                        href={cred.verifyUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="modal-btn secondary"
-                        onClick={() => markCredentialInspected(cred.id)}
-                      >
-                        Verify Credential &rarr;
+                  {cred.verifyUrl && (
+                    <div className="modal-actions-row">
+                      <a href={cred.verifyUrl} target="_blank" rel="noopener noreferrer" className="modal-btn secondary">
+                        Verify &rarr;
                       </a>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -234,8 +229,8 @@ export function Modals() {
 
         {activePanel.type === "profiles" && (
           <div className="modal-body">
-            <span className="modal-tag">Burlington Billboards &amp; Bus Shelters</span>
-            <h2>Social &amp; Coding Profiles</h2>
+            <span className="modal-tag">Profiles &amp; Socials</span>
+            <h2>Social Presence</h2>
             <div className="modal-grid-2">
               {PORTFOLIO.profiles.map((prof) => (
                 <a
@@ -247,7 +242,7 @@ export function Modals() {
                 >
                   <strong>{prof.platform}</strong>
                   <small>Username: {prof.username}</small>
-                  <span>Open Profile &rarr;</span>
+                  <span>View Profile &rarr;</span>
                 </a>
               ))}
             </div>
@@ -256,181 +251,74 @@ export function Modals() {
 
         {activePanel.type === "contact" && (
           <div className="modal-body">
-            <span className="modal-tag">Burlington Post Office • Dispatch</span>
+            <span className="modal-tag">Get In Touch</span>
             <h2>{PORTFOLIO.contact.heading}</h2>
             <p className="modal-copy">
-              Email: <a href={`mailto:${PORTFOLIO.contact.email}`}>{PORTFOLIO.contact.email}</a> •{" "}
-              {PORTFOLIO.contact.location}
+              Email:{" "}
+              <a href={`mailto:${PORTFOLIO.contact.email}`} className="modal-inline-link">
+                {PORTFOLIO.contact.email}
+              </a>{" "}
+              • {PORTFOLIO.contact.location}
             </p>
-            <ContactFormBlock />
-          </div>
-        )}
-
-        {activePanel.type === "wardrobe" && (
-          <div className="modal-body">
-            <span className="modal-tag">Base Camp Field Wardrobe</span>
-            <h2>Character Outfits</h2>
-            <label className="modal-toggle">
-              <input type="checkbox" checked={autoOutfit} onChange={(e) => setAutoOutfit(e.target.checked)} />
-              <span>Auto-change outfit by region</span>
-            </label>
-            <div className="modal-grid-2">
-              {(Object.keys(OUTFIT_META) as OutfitId[]).map((id) => {
-                const o = OUTFIT_META[id];
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    className={`modal-mini-box selectable ${outfit === id ? "selected" : ""}`}
-                    onClick={() => setOutfit(id)}
-                  >
-                    <small>Default: {o.regionHint}</small>
-                    <strong>{o.name}</strong>
-                    <p>{o.description}</p>
-                  </button>
-                );
-              })}
-            </div>
+            <ContactForm />
           </div>
         )}
 
         {activePanel.type === "map" && (
           <div className="modal-body">
-            <span className="modal-tag">Connected World Map &amp; Fast Travel</span>
-            <h2>Click Any Landmark to Fast Travel</h2>
+            <span className="modal-tag">World Map</span>
+            <h2>Click Any Area to Travel</h2>
             <div className="map-layout">
-              <svg className="world-map-svg" viewBox="-275 -345 555 430" aria-label="World Fast Travel Map">
-                <rect x="-275" y="-345" width="555" height="430" fill="#13191e" rx="12" />
-                <text x="0" y="-315" fill="#94a3b8" fontSize="14" textAnchor="middle">
-                  N — GREENWOODS &amp; RADIATION ZONE
+              <svg className="world-map-svg" viewBox="-95 -105 190 175" aria-label="World Map">
+                <rect x="-95" y="-105" width="190" height="175" fill="#ecfdf5" rx="12" stroke="#cbd5e1" />
+                <line x1="0" y1="0" x2={AREA_CENTERS.greenwoods[0]} y2={AREA_CENTERS.greenwoods[1]} stroke="#cbd5e1" strokeWidth="5" />
+                <line x1="0" y1="0" x2={AREA_CENTERS.quarry[0]} y2={AREA_CENTERS.quarry[1]} stroke="#cbd5e1" strokeWidth="5" />
+                <line x1="0" y1="0" x2={AREA_CENTERS.burlington[0]} y2={AREA_CENTERS.burlington[1]} stroke="#cbd5e1" strokeWidth="5" />
+
+                <circle cx={AREA_CENTERS.greenwoods[0]} cy={AREA_CENTERS.greenwoods[1]} r="20" fill="#dcfce7" stroke="#16a34a" strokeWidth="1.5" />
+                <circle cx={AREA_CENTERS.quarry[0]} cy={AREA_CENTERS.quarry[1]} r="20" fill="#ffedd5" stroke="#ea580c" strokeWidth="1.5" />
+                <circle cx={AREA_CENTERS.burlington[0]} cy={AREA_CENTERS.burlington[1]} r="20" fill="#e0f2fe" stroke="#0284c7" strokeWidth="1.5" />
+                <circle cx="0" cy="0" r="14" fill="#f1f5f9" stroke="#64748b" strokeWidth="1.5" />
+
+                <text x={AREA_CENTERS.greenwoods[0]} y={AREA_CENTERS.greenwoods[1] - 24} fill="#0f172a" fontSize="6.5" fontWeight="800" textAnchor="middle">
+                  GREENWOODS (65m)
                 </text>
-                <text x="-210" y="-120" fill="#94a3b8" fontSize="13" textAnchor="middle">
-                  W — BURLINGTON
+                <text x={AREA_CENTERS.quarry[0]} y={AREA_CENTERS.quarry[1] + 28} fill="#0f172a" fontSize="6.5" fontWeight="800" textAnchor="middle">
+                  QUARRY (65m)
                 </text>
-                <text x="205" y="-120" fill="#94a3b8" fontSize="13" textAnchor="middle">
-                  E — QUARRY
+                <text x={AREA_CENTERS.burlington[0]} y={AREA_CENTERS.burlington[1] + 28} fill="#0f172a" fontSize="6.5" fontWeight="800" textAnchor="middle">
+                  BURLINGTON (65m)
                 </text>
-                <line x1="0" y1="0" x2="0" y2="-235" stroke="#634d39" strokeWidth="8" />
-                <line x1="0" y1="0" x2="-245" y2="0" stroke="#475569" strokeWidth="8" />
-                <line x1="0" y1="0" x2="235" y2="0" stroke="#92572d" strokeWidth="8" />
-                <circle cx="0" cy="0" r="24" fill="#3a4332" stroke="#84cc16" strokeWidth="2" />
+                <text x="0" y="19" fill="#475569" fontSize="5.5" fontWeight="700" textAnchor="middle">
+                  BASE CAMP
+                </text>
+
                 {FAST_TRAVEL_POINTS.map((ft) => (
                   <g
                     key={ft.id}
                     style={{ cursor: "pointer" }}
-                    onClick={() => {
-                      setWaypoint(ft.id);
-                      requestTeleport(ft.position, ft.yaw);
-                    }}
+                    onClick={() => requestTeleport(ft.position, ft.yaw)}
                   >
-                    <circle cx={ft.position[0]} cy={ft.position[2]} r="7" fill="#facc15" stroke="#000" strokeWidth="2" />
+                    <circle cx={ft.position[0]} cy={ft.position[2]} r="4" fill="#2563eb" stroke="#ffffff" strokeWidth="1.2" />
                   </g>
                 ))}
-                <circle cx={playerPos[0]} cy={playerPos[2]} r="7" fill="#ef4444" stroke="#fff" strokeWidth="2" />
+                <circle cx={playerPos[0]} cy={playerPos[2]} r="4" fill="#e11d48" stroke="#ffffff" strokeWidth="1.2" />
               </svg>
               <div className="map-pins-list">
                 {FAST_TRAVEL_POINTS.map((ft) => (
-                  <div key={ft.id} className="map-pin-row">
+                  <button
+                    key={ft.id}
+                    type="button"
+                    className="map-pin-row"
+                    onClick={() => requestTeleport(ft.position, ft.yaw)}
+                  >
                     <div>
                       <strong>{ft.label}</strong>
                       <small>{ft.region.toUpperCase()}</small>
                     </div>
-                    <div className="map-pin-btns">
-                      <button type="button" onClick={() => setWaypoint(ft.id)}>
-                        Track
-                      </button>
-                      <button type="button" className="go" onClick={() => requestTeleport(ft.position, ft.yaw)}>
-                        Travel
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activePanel.type === "inventory" && (
-          <div className="modal-body">
-            <span className="modal-tag">Backpack &amp; Quest Progress</span>
-            <h2>Field Inventory &amp; Lore</h2>
-            <div className="modal-grid-2">
-              <div className="modal-mini-box">
-                <h3>Discovery Progress</h3>
-                <p>Regions Visited: {visitedRegions.length}/5</p>
-                <p>Projects Discovered: {discoveredProjects.length}/5</p>
-                <p>Skills Mined: {minedSkills.length}/12</p>
-                <p>Lore Notes: {collectedLore.length}/{LORE_NOTES.length}</p>
-              </div>
-              <div className="modal-mini-box">
-                <h3>Collected Lore</h3>
-                {LORE_NOTES.map((n) => (
-                  <p key={n.id} style={{ opacity: collectedLore.includes(n.id) ? 1 : 0.45, marginBottom: 6 }}>
-                    <strong>{n.title}:</strong> {collectedLore.includes(n.id) ? n.text : "Undiscovered — explore world"}
-                  </p>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activePanel.type === "menu" && (
-          <div className="modal-body">
-            <span className="modal-tag">System Menu</span>
-            <h2>Settings &amp; Shortcuts</h2>
-            <div className="modal-stack">
-              <div className="modal-mini-box">
-                <strong>Game Mode</strong>
-                <div className="modal-actions-row">
-                  <button
-                    type="button"
-                    className={`modal-btn ${playMode === "explorer" ? "primary" : "secondary"}`}
-                    onClick={() => setPlayMode("explorer")}
-                  >
-                    Explorer (Passive)
+                    <span className="map-go">Travel</span>
                   </button>
-                  <button
-                    type="button"
-                    className={`modal-btn ${playMode === "survival" ? "primary" : "secondary"}`}
-                    onClick={() => setPlayMode("survival")}
-                  >
-                    Survival
-                  </button>
-                </div>
-              </div>
-              <div className="modal-mini-box">
-                <strong>Graphics Quality Tier</strong>
-                <small>
-                  Measured Frame Rate:{" "}
-                  {(window as unknown as { __PORTFOLIO_FPS__?: number }).__PORTFOLIO_FPS__ ?? "sampling..."} FPS
-                </small>
-                <div className="modal-actions-row">
-                  {(["high", "medium", "low"] as const).map((tier) => (
-                    <button
-                      key={tier}
-                      type="button"
-                      className={`modal-btn ${quality === tier ? "primary" : "secondary"}`}
-                      onClick={() => setQuality(tier)}
-                    >
-                      {tier.toUpperCase()}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="modal-actions-row">
-                <button type="button" className="modal-btn secondary" onClick={enterQuickView}>
-                  Switch to Quick View (2D)
-                </button>
-                <button
-                  type="button"
-                  className="modal-btn secondary"
-                  onClick={() => requestTeleport([0, 2, 10], 0)}
-                >
-                  Unstuck / Respawn at Base Camp
-                </button>
-                <button type="button" className="modal-btn secondary" onClick={resetProgress}>
-                  Reset Saved Progress
-                </button>
+                ))}
               </div>
             </div>
           </div>
