@@ -81,13 +81,18 @@ export function WorldEnvironment() {
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
-    // Very slow full day/night cycle (~3 minutes)
+    // Exact repeating cycle: 3 min (180s) day + 3 min (180s) night = 360s, with smooth 10s transitions!
     if (dayNightState.override !== null) {
       dayNightState.nightFactor = THREE.MathUtils.clamp(dayNightState.override, 0, 1);
     } else {
-      dayNightState.phase = (dayNightState.phase + dt / 180) % 1;
-      const s = Math.sin(dayNightState.phase * Math.PI * 2); // +1 day .. -1 night
-      dayNightState.nightFactor = THREE.MathUtils.clamp((0.25 - s) * 0.9, 0, 1);
+      dayNightState.phase = (dayNightState.phase + dt / 360) % 1;
+      const tSec = dayNightState.phase * 360;
+      let nf = 0;
+      if (tSec < 170) nf = 0;
+      else if (tSec < 180) nf = (tSec - 170) / 10;
+      else if (tSec < 350) nf = 1;
+      else nf = 1 - (tSec - 350) / 10;
+      dayNightState.nightFactor = THREE.MathUtils.clamp(nf, 0, 1);
     }
     const nf = dayNightState.nightFactor;
     if (bgRef.current) bgRef.current.copy(cDayBg).lerp(cNightBg, nf);

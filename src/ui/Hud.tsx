@@ -5,6 +5,8 @@ import { useGameStore } from "../state/useGameStore";
 import { isTouchDevice } from "../utils/webgl";
 import { openInteractable } from "../world/PlayerRig";
 import { liftCabinState } from "../world/burlington/PortfolioTower";
+import { mallState } from "../world/burlington/BurlingtonMall";
+import { startAmbientAudio, toggleAmbientMute } from "../utils/ambientAudio";
 import { Minimap } from "./Minimap";
 import "./hud.css";
 
@@ -21,6 +23,8 @@ export function Hud() {
   const evacMessage = useGameStore((s) => s.evacMessage);
   const liftRiding = useGameStore((s) => s.liftRiding);
   const liftCurrentFloor = useGameStore((s) => s.liftCurrentFloor);
+  const costume = useGameStore((s) => s.costume);
+  const setCostume = useGameStore((s) => s.setCostume);
 
   const openPanel = useGameStore((s) => s.openPanel);
   const useInhaler = useGameStore((s) => s.useInhaler);
@@ -31,11 +35,15 @@ export function Hud() {
   const [isTouch] = useState(() => isTouchDevice());
   const [joyOffset, setJoyOffset] = useState({ x: 0, y: 0 });
   const [nearLift, setNearLift] = useState(false);
+  const [nearMall, setNearMall] = useState(false);
+  const [muted, setMuted] = useState(false);
   const joyOrigin = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
+    startAmbientAudio(() => useGameStore.getState().playerPos);
     const id = window.setInterval(() => {
       setNearLift(liftCabinState.nearLift || liftCabinState.active);
+      setNearMall(mallState.nearChangingRoom);
     }, 150);
     return () => window.clearInterval(id);
   }, []);
@@ -73,6 +81,20 @@ export function Hud() {
             </div>
             <span className="hud-vital-num">{Math.round(hp)}</span>
           </div>
+          <div
+            style={{
+              fontSize: 10.5,
+              fontWeight: 700,
+              color: costume === "armour" ? "#7dd3fc" : "#fca5a5",
+              marginTop: -2,
+              marginBottom: 4,
+              letterSpacing: 0.2,
+            }}
+          >
+            {costume === "armour"
+              ? "Armour: reduces radiation damage"
+              : "Employee clothes: no radiation protection"}
+          </div>
 
           <div className="hud-vital-row">
             <span className="hud-vital-label">EP</span>
@@ -105,7 +127,9 @@ export function Hud() {
       <div className="hud-top-center">
         {inRadiation && (
           <div className="hud-rad-warning" role="alert">
-            RADIATION ZONE
+            {costume === "armour"
+              ? "RADIATION ZONE (-4 HP/s)"
+              : "Wear the radiation suit from Burlington Mall (-20 HP/s)"}
           </div>
         )}
         {!isTouch && !pointerLocked && !activePanel && (
@@ -121,8 +145,17 @@ export function Hud() {
         )}
       </div>
 
-      {/* TOP RIGHT: Map button + Round Minimap */}
+      {/* TOP RIGHT: Mute + Map button + Round Minimap */}
       <div className="hud-top-right">
+        <button
+          type="button"
+          className="hud-map-btn"
+          onClick={() => setMuted(toggleAmbientMute())}
+          aria-label="Toggle Audio"
+          title={muted ? "Unmute ambient audio" : "Mute ambient audio"}
+        >
+          {muted ? "Muted" : "Audio"}
+        </button>
         <button
           type="button"
           className="hud-map-btn"
@@ -181,14 +214,46 @@ export function Hud() {
         </div>
       )}
 
-      {!nearLift && nearestItem && !activePanel && (
+      {nearMall && !nearLift && !activePanel && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: 24,
+            left: "50%",
+            transform: "translateX(-50%)",
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            background: "rgba(15, 23, 42, 0.9)",
+            color: "#f8fafc",
+            padding: "10px 16px",
+            borderRadius: 12,
+            border: "1px solid rgba(56, 189, 248, 0.45)",
+            pointerEvents: "auto",
+            zIndex: 20,
+            fontSize: 13,
+            fontWeight: 600,
+          }}
+        >
+          <span>Changing Room</span>
+          <button
+            type="button"
+            onClick={() => setCostume(costume === "armour" ? "employee" : "armour")}
+            style={{ background: "#0284c7", color: "#fff", border: "none", borderRadius: 8, padding: "6px 12px", fontWeight: 700, cursor: "pointer" }}
+          >
+            {costume === "armour" ? "Wear IT Employee" : "Wear Armour"}
+          </button>
+        </div>
+      )}
+
+      {!nearLift && !nearMall && nearestItem && !activePanel && (
         <button
           type="button"
           className="hud-view-prompt"
           onClick={() => openInteractable(nearestItem)}
         >
           {!isTouch && <kbd>E</kbd>}
-          <span>View {nearestItem.label}</span>
+          <span>Press E to view {nearestItem.label}</span>
         </button>
       )}
 

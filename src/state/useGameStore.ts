@@ -11,7 +11,10 @@ export type ActivePanel =
   | { type: "credentials" }
   | { type: "profiles" }
   | { type: "contact" }
-  | { type: "map" };
+  | { type: "map" }
+  | { type: "captcha" };
+
+export type CostumeId = "armour" | "employee";
 
 interface WorldState {
   playerPos: [number, number, number];
@@ -25,6 +28,9 @@ interface WorldState {
   liftRiding: boolean;
   liftTargetFloor: number;
   liftCurrentFloor: number;
+  costume: CostumeId;
+  greenwoodsGatePassed: boolean;
+  inRadWarningZone: boolean;
 
   // Survival vitals & inhaler (Section 5)
   hp: number;
@@ -48,6 +54,9 @@ interface WorldState {
   requestTeleport: (position: [number, number, number], yaw?: number) => void;
   consumeTeleport: () => void;
   setLiftState: (riding: boolean, currentFloor: number, targetFloor: number) => void;
+  setCostume: (costume: CostumeId) => void;
+  setGreenwoodsGatePassed: (passed: boolean) => void;
+  applyDamage: (amount: number) => void;
   stepVitals: (dt: number, inRad: boolean, isBoosting: boolean) => void;
   useInhaler: () => void;
   dismissEvacMessage: () => void;
@@ -69,6 +78,9 @@ export const useGameStore = create<WorldState>((set, get) => ({
   liftRiding: false,
   liftTargetFloor: 1,
   liftCurrentFloor: 1,
+  costume: "armour",
+  greenwoodsGatePassed: false,
+  inRadWarningZone: false,
 
   hp: 100,
   ep: 100,
@@ -103,6 +115,28 @@ export const useGameStore = create<WorldState>((set, get) => ({
   consumeTeleport: () => set({ teleportQueue: null }),
   setLiftState: (liftRiding, liftCurrentFloor, liftTargetFloor) =>
     set({ liftRiding, liftCurrentFloor, liftTargetFloor }),
+  setCostume: (costume) => set({ costume }),
+  setGreenwoodsGatePassed: (greenwoodsGatePassed) => set({ greenwoodsGatePassed }),
+  applyDamage: (amount) => {
+    const s = get();
+    if (s.activePanel || s.fadingOut) return;
+    const nextHp = Math.max(0, s.hp - amount);
+    if (nextHp <= 0) {
+      set({ hp: 0, fadingOut: true });
+      setTimeout(() => {
+        set({
+          hp: 100,
+          ep: 100,
+          inRadiation: false,
+          fadingOut: false,
+          evacMessage: "HP dropped to 0. Returned safely to Base Camp.",
+          teleportQueue: { position: [0, 0.5, 8], yaw: 0, nonce: Date.now() },
+        });
+      }, 650);
+    } else {
+      set({ hp: nextHp });
+    }
+  },
 
   stepVitals: (dt, inRad, isBoosting) => {
     const s = get();
@@ -112,10 +146,11 @@ export const useGameStore = create<WorldState>((set, get) => ({
     let nextEp = s.ep + (10 - (isBoosting ? 20 : 0)) * dt;
     nextEp = Math.max(0, Math.min(100, nextEp));
 
-    // HP: -8/s in radiation; +5/s outside radiation only while EP > 0
+    // HP: radiation damage depends on costume (4 HP/s in armour, 20 HP/s in employee clothes); +5/s regen outside
     let nextHp = s.hp;
+    const radDps = s.costume === "armour" ? 4 : 20;
     if (inRad) {
-      nextHp = Math.max(0, s.hp - 8 * dt);
+      nextHp = Math.max(0, s.hp - radDps * dt);
     } else if (nextEp > 0 && s.hp < 100) {
       nextHp = Math.min(100, s.hp + 5 * dt);
     }

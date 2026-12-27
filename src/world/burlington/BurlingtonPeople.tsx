@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
+import { useTexture } from "@react-three/drei";
 import { RigidBody } from "@react-three/rapier";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { useMeshoptGLTF } from "../gltfLoader";
@@ -57,7 +58,7 @@ function makeOutfit(i: number): Outfit {
 // Shared live XZ positions so walking people steer smoothly around each other
 const livePositions = new Map<string, { x: number; z: number }>();
 
-function applyOutfit(clone: THREE.Object3D, type: CharType, outfit: Outfit) {
+function applyOutfit(clone: THREE.Object3D, type: CharType, outfit: Outfit, diffTex: THREE.Texture) {
   clone.traverse((obj) => {
     if (!(obj as THREE.Mesh).isMesh) return;
     const m = obj as THREE.Mesh;
@@ -65,42 +66,46 @@ function applyOutfit(clone: THREE.Object3D, type: CharType, outfit: Outfit) {
     m.receiveShadow = true;
     const name = (m.name || "").toLowerCase();
 
-    const makeMat = (raw: THREE.Material, colorHex: string, rough = 0.72, metal = 0.05) => {
-      const std = raw.clone() as THREE.MeshStandardMaterial;
-      std.color.set(colorHex);
-      std.roughness = rough;
-      std.metalness = metal;
-      return std;
-    };
+    const makeTexturedMat = (tintHex: string, useMap = true, rough = 0.72, metal = 0.04) =>
+      new THREE.MeshStandardMaterial({
+        map: useMap ? diffTex : null,
+        color: new THREE.Color(tintHex),
+        roughness: rough,
+        metalness: metal,
+      });
 
     if (type === "employee") {
-      if (name.includes("body")) m.material = makeMat(m.material as THREE.Material, outfit.skin, 0.65, 0.02);
-      else if (name.includes("suit")) m.material = makeMat(m.material as THREE.Material, outfit.suit, 0.78, 0.06);
-      else if (name.includes("shirt")) m.material = makeMat(m.material as THREE.Material, outfit.shirt, 0.74, 0.04);
-      else if (name.includes("tie")) m.material = makeMat(m.material as THREE.Material, outfit.tie, 0.6, 0.1);
-      else if (name.includes("pants")) m.material = makeMat(m.material as THREE.Material, outfit.pants, 0.8, 0.05);
-      else if (name.includes("shoe") || name.includes("belt")) m.material = makeMat(m.material as THREE.Material, outfit.shoe, 0.5, 0.12);
-      else if (name.includes("hair") || name.includes("eyelash")) m.material = makeMat(m.material as THREE.Material, outfit.hair, 0.85, 0.02);
+      if (name.includes("body")) m.material = makeTexturedMat("#ffffff", true, 0.68, 0.02);
+      else if (name.includes("suit")) m.material = makeTexturedMat(outfit.suit, true, 0.76, 0.05);
+      else if (name.includes("shirt")) m.material = makeTexturedMat(outfit.shirt, true, 0.74, 0.03);
+      else if (name.includes("tie")) m.material = makeTexturedMat(outfit.tie, true, 0.58, 0.08);
+      else if (name.includes("pants")) m.material = makeTexturedMat(outfit.pants, true, 0.78, 0.04);
+      else if (name.includes("shoe") || name.includes("belt")) m.material = makeTexturedMat("#ffffff", true, 0.5, 0.1);
+      else if (name.includes("hair") || name.includes("eyelash")) m.material = makeTexturedMat(outfit.hair, false, 0.85, 0.02);
+      else m.material = makeTexturedMat("#ffffff", true, 0.72, 0.04);
     } else if (type === "w1") {
-      if (name.includes("body")) m.material = makeMat(m.material as THREE.Material, outfit.skin, 0.65, 0.02);
-      else if (name.includes("shirt")) m.material = makeMat(m.material as THREE.Material, outfit.shirt, 0.74, 0.04);
-      else if (name.includes("pants")) m.material = makeMat(m.material as THREE.Material, outfit.pants, 0.8, 0.04);
-      else if (name.includes("shoe")) m.material = makeMat(m.material as THREE.Material, outfit.shoe, 0.55, 0.1);
-      else if (name.includes("hair") || name.includes("eyeleash") || name.includes("eyelash")) m.material = makeMat(m.material as THREE.Material, outfit.hair, 0.85, 0.02);
+      if (name.includes("body")) m.material = makeTexturedMat("#ffffff", true, 0.68, 0.02);
+      else if (name.includes("shirt")) m.material = makeTexturedMat(outfit.shirt, true, 0.74, 0.03);
+      else if (name.includes("pants")) m.material = makeTexturedMat(outfit.pants, true, 0.78, 0.04);
+      else if (name.includes("shoe")) m.material = makeTexturedMat("#ffffff", true, 0.55, 0.08);
+      else if (name.includes("hair") || name.includes("eyeleash") || name.includes("eyelash")) m.material = makeTexturedMat(outfit.hair, false, 0.85, 0.02);
+      else m.material = makeTexturedMat("#ffffff", true, 0.72, 0.04);
     } else {
-      // p1 single multi-material mesh: keep natural balanced clothing/skin tone per copy
+      // p1 single multi-material mesh: real diffuse texture on body/clothes, natural hair color on hair group
       if (Array.isArray(m.material)) {
-        m.material = m.material.map((raw, idx) =>
-          makeMat(raw, idx === 0 ? outfit.shirt : outfit.hair, 0.76, 0.04),
+        m.material = m.material.map((_, idx) =>
+          idx === 0
+            ? makeTexturedMat("#ffffff", true, 0.72, 0.03)
+            : makeTexturedMat(outfit.hair, false, 0.85, 0.02),
         );
       } else {
-        m.material = makeMat(m.material as THREE.Material, outfit.shirt, 0.76, 0.04);
+        m.material = makeTexturedMat("#ffffff", true, 0.72, 0.03);
       }
     }
   });
 }
 
-/** Real Mixamo character loaded from converted GLB (NO block figures!) */
+/** Real Mixamo character loaded from converted GLB with real diffuse skin/clothes textures */
 function MixamoPerson({ spec }: { spec: PersonSpec }) {
   const gltfPath =
     spec.type === "employee"
@@ -108,8 +113,21 @@ function MixamoPerson({ spec }: { spec: PersonSpec }) {
       : spec.type === "w1"
         ? "./models/characters/w1.glb"
         : "./models/characters/p1.glb";
+  const texPath =
+    spec.type === "employee"
+      ? "./models/characters/tex/emp_diff.webp"
+      : spec.type === "w1"
+        ? "./models/characters/tex/w1_diff.webp"
+        : "./models/characters/tex/p1_diff.webp";
 
   const gltf = useMeshoptGLTF(gltfPath);
+  const diffTex = useTexture(texPath);
+  useMemo(() => {
+    diffTex.flipY = false;
+    diffTex.colorSpace = THREE.SRGBColorSpace;
+    diffTex.needsUpdate = true;
+  }, [diffTex]);
+
   const rootRef = useRef<THREE.Group>(null);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const bonesRef = useRef<{
@@ -126,9 +144,9 @@ function MixamoPerson({ spec }: { spec: PersonSpec }) {
 
   const cloned = useMemo(() => {
     const clone = SkeletonUtils.clone(gltf.scene);
-    applyOutfit(clone, spec.type, spec.outfit);
+    applyOutfit(clone, spec.type, spec.outfit, diffTex);
     return clone;
-  }, [gltf, spec.type, spec.outfit]);
+  }, [gltf, spec.type, spec.outfit, diffTex]);
 
   // Cache leg/hip bones so seated Employees pose hips and knees bent while keeping arm animations!
   useEffect(() => {

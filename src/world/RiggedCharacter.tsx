@@ -1,8 +1,78 @@
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
+import { useTexture } from "@react-three/drei";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { useMeshoptGLTF } from "./gltfLoader";
+import { useGameStore } from "../state/useGameStore";
+
+function PlayerRiderModel({ costume }: { costume: "armour" | "employee" }) {
+  const scavengerGltf = useMeshoptGLTF("./models/characters/scavenger.glb");
+  const employeeGltf = useMeshoptGLTF("./models/characters/employee.glb");
+  const empTex = useTexture("./models/characters/tex/emp_diff.webp");
+
+  useMemo(() => {
+    empTex.flipY = false;
+    empTex.colorSpace = THREE.SRGBColorSpace;
+    empTex.needsUpdate = true;
+  }, [empTex]);
+
+  const mixerRef = useRef<THREE.AnimationMixer | null>(null);
+
+  const activeGltf = costume === "armour" ? scavengerGltf : employeeGltf;
+
+  const cloned = useMemo(() => {
+    const clone = SkeletonUtils.clone(activeGltf.scene);
+    clone.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const m = obj as THREE.Mesh;
+        m.castShadow = true;
+        m.receiveShadow = true;
+        if (costume === "armour") {
+          const mats = Array.isArray(m.material) ? m.material : [m.material];
+          for (const rawMat of mats) {
+            if (rawMat && (rawMat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+              const mat = rawMat.clone() as THREE.MeshStandardMaterial;
+              mat.color.setRGB(3.1, 3.3, 3.7);
+              mat.metalness = 0.58;
+              mat.roughness = 0.28;
+              mat.envMapIntensity = 2.6;
+              mat.needsUpdate = true;
+              m.material = mat;
+            }
+          }
+        } else {
+          const nm = (m.name || "").toLowerCase();
+          const isHair = nm.includes("hair") || nm.includes("eyelash");
+          m.material = new THREE.MeshStandardMaterial({
+            map: isHair ? null : empTex,
+            color: isHair ? "#1f1814" : "#ffffff",
+            roughness: isHair ? 0.85 : 0.72,
+            metalness: 0.04,
+          });
+        }
+      }
+    });
+    return clone;
+  }, [activeGltf, costume, empTex]);
+
+  useEffect(() => {
+    const mixer = new THREE.AnimationMixer(cloned);
+    mixerRef.current = mixer;
+    const idleClip = activeGltf.animations.find((a) => a.name === "idle") ?? activeGltf.animations[0];
+    if (idleClip) mixer.clipAction(idleClip).reset().play();
+    return () => {
+      mixer.stopAllAction();
+      mixer.uncacheRoot(cloned);
+    };
+  }, [cloned, activeGltf]);
+
+  useFrame((_, rawDt) => {
+    mixerRef.current?.update(Math.min(rawDt, 0.05));
+  });
+
+  return <primitive object={cloned} scale={costume === "employee" ? 0.01 : 1} />;
+}
 
 export function ScavengerOnHoverboard({
   speedRef,
@@ -13,54 +83,14 @@ export function ScavengerOnHoverboard({
   headingRef: React.MutableRefObject<number>;
   boostingRef: React.MutableRefObject<boolean>;
 }) {
-  const gltf = useMeshoptGLTF("./models/characters/scavenger.glb");
+  const costume = useGameStore((s) => s.costume);
   const rootRef = useRef<THREE.Group>(null);
   const tiltRef = useRef<THREE.Group>(null);
   const thrusterMatRef = useRef<THREE.MeshStandardMaterial>(null);
-  const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const hoverPhase = useRef(0);
-
-  const cloned = useMemo(() => {
-    const clone = SkeletonUtils.clone(gltf.scene);
-    clone.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
-        const m = obj as THREE.Mesh;
-        m.castShadow = true;
-        m.receiveShadow = true;
-        const mats = Array.isArray(m.material) ? m.material : [m.material];
-        for (const rawMat of mats) {
-          if (rawMat && (rawMat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
-            const mat = rawMat.clone() as THREE.MeshStandardMaterial;
-            // Scale dark Paladin diffuse into gleaming metallic gunmetal steel that catches sky & sunlight
-            mat.color.setRGB(3.1, 3.3, 3.7);
-            mat.metalness = 0.58;
-            mat.roughness = 0.28;
-            mat.envMapIntensity = 2.6;
-            mat.needsUpdate = true;
-            m.material = mat;
-          }
-        }
-      }
-    });
-    return clone;
-  }, [gltf]);
-
-  useEffect(() => {
-    const mixer = new THREE.AnimationMixer(cloned);
-    mixerRef.current = mixer;
-    const idleClip = gltf.animations.find((a) => a.name === "idle") ?? gltf.animations[0];
-    if (idleClip) {
-      mixer.clipAction(idleClip).reset().play();
-    }
-    return () => {
-      mixer.stopAllAction();
-      mixer.uncacheRoot(cloned);
-    };
-  }, [cloned, gltf]);
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
-    mixerRef.current?.update(dt);
     hoverPhase.current += dt * (boostingRef.current ? 6.5 : 3.2);
 
     if (rootRef.current && tiltRef.current) {
@@ -131,10 +161,10 @@ export function ScavengerOnHoverboard({
           </mesh>
         </group>
 
-        {/* Scavenger Knight standing on the Hoverboard using Idle animation + soft fill light so armour always catches light */}
+        {/* Active Costume Rider (Armour or IT Employee) standing on the Hoverboard */}
         <pointLight position={[0, 2.2, -1.2]} intensity={2.2} distance={5} color="#dbeafe" />
         <group position={[0, 0.04, 0]}>
-          <primitive object={cloned} />
+          <PlayerRiderModel costume={costume} />
         </group>
       </group>
     </group>

@@ -10,10 +10,18 @@ import {
   getRoadDistance,
   getTerrainHeight,
   isInsideBurlington,
+  worldToAreaLocal,
 } from "../data/worldLayout";
+import {
+  GW_POS,
+  getGreenwoodsMudRoadDist,
+  getGreenwoodsRiverDist,
+  isInsideFarmPlot,
+  isLocalInGreenwoods,
+} from "./greenwoods/greenwoodsLayout";
 
-const WORLD_SIZE = 420;
-const SEGMENTS = 160;
+const WORLD_SIZE = 460;
+const SEGMENTS = 240;
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0 || 1e-6)));
@@ -28,15 +36,56 @@ const C_GRAVEL = new THREE.Color("#9c9588");
 const C_FOREST = new THREE.Color("#426e37");
 const C_TOWN = new THREE.Color("#5c8044");
 const C_RAD = new THREE.Color("#6b912b");
+const C_MUD = new THREE.Color("#8b6a46");
+const C_MUD_RUT = new THREE.Color("#694d30");
+const C_ROCK = new THREE.Color("#6c675f");
 
 function colorAt(x: number, z: number, target: THREE.Color) {
   // Subtle natural variation across meadow
   const patchNoise = Math.sin(x * 0.08 + z * 0.06) * Math.cos(z * 0.09 - x * 0.04) * 0.5 + 0.5;
   target.copy(C_GRASS).lerp(C_GRASS_DRY, patchNoise * 0.45);
 
-  // Softly blend toward Greenwoods forest floor
-  const dGw = Math.hypot(x - AREA_CENTERS.greenwoods[0], z - AREA_CENTERS.greenwoods[1]);
-  target.lerp(C_FOREST, 1 - smoothstep(14, 34, dGw));
+  // Softly blend toward Greenwoods forest floor & paint kacha mud roads + rocky Split Hill walls directly into ground!
+  const [glx, glz] = worldToAreaLocal("greenwoods", x, z);
+  if (isLocalInGreenwoods(glx, glz, 12)) {
+    const dGw = Math.hypot(x - AREA_CENTERS.greenwoods[0], z - AREA_CENTERS.greenwoods[1]);
+    target.lerp(C_FOREST, isLocalInGreenwoods(glx, glz, 0) ? 0.88 : (1 - smoothstep(14, 34, dGw)) * 0.7);
+
+    // Steep jagged rock walls inside the knife-cut Split Hill
+    const sx = glx - GW_POS.splitHill[0];
+    const sz = glz - GW_POS.splitHill[1];
+    const dSplit = Math.hypot(sx, sz);
+    if (dSplit < 32 && Math.abs(sx) >= 3.6 && Math.abs(sx) <= 13.5) {
+      const rockMask = 1 - smoothstep(6.2, 13.5, Math.abs(sx));
+      const heightHint = smoothstep(3.6, 5.2, Math.abs(sx));
+      target.lerp(C_ROCK, Math.max(0, rockMask * heightHint) * 0.92);
+    }
+
+    // Ploughed 2x larger farm soil + subtle darker irrigation furrows painted directly into the ground!
+    if (isInsideFarmPlot(glx, glz)) {
+      const fzOff = glz + 14;
+      const furrow = Math.sin(fzOff * 1.45) * 0.5 + 0.5;
+      target.lerp(C_MUD, 0.9);
+      target.lerp(C_MUD_RUT, furrow * 0.55);
+    }
+
+    // Carved Radiation Pond bed darkened slightly beneath glowing green water
+    const pDist = getGreenwoodsRiverDist(glx, glz);
+    if (pDist < GW_POS.radRadius + 1.8) {
+      const pondBlend = 1 - smoothstep(GW_POS.radRadius * 0.5, GW_POS.radRadius + 1.8, pDist);
+      target.lerp(C_RAD, pondBlend * 0.72);
+    }
+
+    // Kacha mud road painted directly into the ground texture with soft edges and wheel ruts!
+    const mudDist = getGreenwoodsMudRoadDist(glx, glz);
+    if (mudDist < 4.6) {
+      const roadBlend = 1 - smoothstep(1.8, 4.6, mudDist);
+      target.lerp(C_MUD, roadBlend * 0.94);
+      // Two subtle wheel ruts around 0.95 m from centerline
+      const rut = 1 - smoothstep(0.0, 0.55, Math.abs(mudDist - 0.95));
+      target.lerp(C_MUD_RUT, rut * roadBlend * 0.55);
+    }
+  }
 
   // Softly blend toward expanded Burlington urban slate tone
   if (isInsideBurlington(x, z, 8)) {
@@ -184,10 +233,10 @@ export function ConnectedTerrain() {
 
       {/* Expanded world perimeter wall colliders */}
       <RigidBody type="fixed">
-        <CuboidCollider args={[210, 20, 2]} position={[0, 10, -206]} />
-        <CuboidCollider args={[210, 20, 2]} position={[0, 10, 206]} />
-        <CuboidCollider args={[2, 20, 210]} position={[-206, 10, 0]} />
-        <CuboidCollider args={[2, 20, 210]} position={[206, 10, 0]} />
+        <CuboidCollider args={[230, 22, 2]} position={[0, 10, -222]} />
+        <CuboidCollider args={[230, 22, 2]} position={[0, 10, 222]} />
+        <CuboidCollider args={[2, 22, 230]} position={[-222, 10, 0]} />
+        <CuboidCollider args={[2, 22, 230]} position={[222, 10, 0]} />
       </RigidBody>
     </group>
   );

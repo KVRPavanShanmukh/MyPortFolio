@@ -54,6 +54,97 @@ function ContactForm() {
   );
 }
 
+function CheckpostCaptcha() {
+  const closePanel = useGameStore((s) => s.closePanel);
+  const setGreenwoodsGatePassed = useGameStore((s) => s.setGreenwoodsGatePassed);
+
+  const makeCode = () => {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    return Array.from({ length: 5 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+  };
+  const makeMath = () => {
+    const a = 2 + Math.floor(Math.random() * 7);
+    const b = 1 + Math.floor(Math.random() * 8);
+    return { q: `${a} + ${b}`, ans: String(a + b) };
+  };
+
+  const [code, setCode] = useState(makeCode);
+  const [math, setMath] = useState(makeMath);
+  const [useAlt, setUseAlt] = useState(false);
+  const [input, setInput] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+
+  const refresh = () => {
+    setCode(makeCode());
+    setMath(makeMath());
+    setInput("");
+    setErr(null);
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const expected = useAlt ? math.ans : code;
+    if (input.trim().toUpperCase() === expected.toUpperCase()) {
+      setGreenwoodsGatePassed(true);
+      closePanel();
+    } else {
+      setErr("That didn't match — try again or generate a new code.");
+    }
+  };
+
+  return (
+    <div className="modal-body">
+      <span className="modal-tag">Greenwoods Checkpost</span>
+      <h2>Open Toll Barrier</h2>
+      <p className="modal-copy">
+        {useAlt
+          ? `Easy alternative — what is ${math.q}?`
+          : "Enter the code below to raise the checkpost barrier (in-game gate only):"}
+      </p>
+      {!useAlt && (
+        <div
+          style={{
+            fontSize: 28,
+            fontWeight: 900,
+            letterSpacing: 8,
+            textAlign: "center",
+            padding: "14px 12px",
+            margin: "10px 0",
+            background: "#0f172a",
+            color: "#38bdf8",
+            borderRadius: 10,
+            userSelect: "none",
+          }}
+        >
+          {code}
+        </div>
+      )}
+      <form onSubmit={submit} className="modal-contact-form">
+        <input
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder={useAlt ? "Enter answer" : "Enter code"}
+          required
+          autoFocus
+        />
+        {err && <p style={{ color: "#dc2626", fontSize: 13 }}>{err}</p>}
+        <div className="modal-actions-row">
+          <button type="submit" className="modal-btn primary">
+            Open Barrier
+          </button>
+          <button type="button" className="modal-btn secondary" onClick={refresh}>
+            New code
+          </button>
+          <button type="button" className="modal-btn secondary" onClick={() => { setUseAlt(!useAlt); setInput(""); setErr(null); }}>
+            {useAlt ? "Use code" : "Can't read it?"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export function Modals() {
   const activePanel = useGameStore((s) => s.activePanel);
   const closePanel = useGameStore((s) => s.closePanel);
@@ -273,6 +364,8 @@ export function Modals() {
             <ContactForm />
           </div>
         )}
+
+        {activePanel.type === "captcha" && <CheckpostCaptcha />}
 
         {activePanel.type === "map" && (
           <div className="modal-body">

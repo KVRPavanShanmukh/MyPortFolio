@@ -106,7 +106,7 @@ export const CITY_TREES: { x: number; z: number; s: number }[] = [
   { x: 14.5, z: 16.8, s: 0.92 },
   // Open space between Google/Amazon podiums & cross avenues
   { x: -33.5, z: -3.2, s: 0.85 }, // Well clear of School yard & Google tower
-  { x: 14.8, z: -5.8, s: 1.18 },
+  { x: 29.5, z: -5.8, s: 1.18 }, // Moved clear of Burlington Mall
   // Mid-block open plaza strips (north of Post Office / Supermarket, well clear of North Ave z=-46)
   { x: -17.5, z: -43.2, s: 0.96 },
   { x: 18.2, z: -43.5, s: 1.12 },

@@ -1,3 +1,5 @@
+import { GW_POS, getGreenwoodsLocalElevation, isInGreenwoodsRiver, isLocalInGreenwoods } from "../world/greenwoods/greenwoodsLayout";
+
 export type RegionId = "basecamp" | "greenwoods" | "burlington" | "quarry";
 
 export const AREA_ENTRANCE_DIST = 45;
@@ -51,14 +53,21 @@ export function worldToAreaLocal(area: Exclude<RegionId, "basecamp">, wx: number
   return [dx * c + dz * s, -dx * s + dz * c];
 }
 
-// Radiation Zone corner in Greenwoods (local (-14, -13) -> world (-14, -78), radius 6m => 12m across)
+// Radiation Zone beside Chemical Laboratory in expanded Greenwoods (no project inside!)
 export const RADIATION_ZONE = {
-  center: areaLocalToWorld("greenwoods", -14, -13),
-  radius: 6.0,
+  center: areaLocalToWorld("greenwoods", GW_POS.radZone[0], GW_POS.radZone[1]),
+  radius: GW_POS.radRadius,
 };
 
 export function isInRadiationZone(x: number, z: number): boolean {
-  return Math.hypot(x - RADIATION_ZONE.center[0], z - RADIATION_ZONE.center[1]) <= RADIATION_ZONE.radius;
+  // Damage applies ONLY when standing inside the flowing radioactive river water!
+  const [lx, lz] = worldToAreaLocal("greenwoods", x, z);
+  return isInGreenwoodsRiver(lx, lz);
+}
+
+export function isInsideGreenwoods(wx: number, wz: number, margin = 0): boolean {
+  const [lx, lz] = worldToAreaLocal("greenwoods", wx, wz);
+  return isLocalInGreenwoods(lx, lz, margin);
 }
 
 function pointToSegmentDist(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
@@ -123,21 +132,21 @@ export function getTerrainHeight(x: number, z: number): number {
     Math.sin(x * 0.11 + z * 0.08) * 0.65 +
     Math.cos(x * 0.022 - z * 0.026) * 1.4;
 
-  // Perimeter rim gentle rise outside 185m
-  const rim = Math.max(0, (distCamp - 185) * 0.2);
+  // Perimeter rim gentle rise outside 205m
+  const rim = Math.max(0, (distCamp - 205) * 0.18);
 
-  const flatFactor = Math.max(campFlat, gwFlat, qFlat, bFlat, roadFlat);
+  const flatFactor = Math.max(campFlat, gwFlat * 0.35, qFlat, bFlat, roadFlat);
   const microBump = Math.sin(x * 0.25) * Math.cos(z * 0.25) * 0.08 * (1 - Math.max(roadFlat, bFlat));
 
-  // Radiation corner shallow crater
-  const radDist = Math.hypot(x - RADIATION_ZONE.center[0], z - RADIATION_ZONE.center[1]);
-  const radDip = radDist < 6.5 ? -Math.min(0.38, (6.5 - radDist) * 0.1) : 0;
+  // Smooth real hills & valleys in expanded Greenwoods
+  const [gwlx, gwlz] = worldToAreaLocal("greenwoods", x, z);
+  const gwHills = getGreenwoodsLocalElevation(gwlx, gwlz);
 
-  return Number((hillNoise * (1 - flatFactor * 0.96) + rim + microBump + radDip).toFixed(3));
+  return Number((hillNoise * (1 - flatFactor * 0.96) + gwHills + rim + microBump).toFixed(3));
 }
 
 export function detectRegion(x: number, z: number): RegionId {
-  if (Math.hypot(x - AREA_CENTERS.greenwoods[0], z - AREA_CENTERS.greenwoods[1]) <= 27) return "greenwoods";
+  if (isInsideGreenwoods(x, z, 4)) return "greenwoods";
   if (Math.hypot(x - AREA_CENTERS.quarry[0], z - AREA_CENTERS.quarry[1]) <= 38) return "quarry";
   if (isInsideBurlington(x, z, 4)) return "burlington";
   return "basecamp";
@@ -219,12 +228,12 @@ export const INTERACTABLES: WorldInteractableDef[] = [
   { id: "int-about", label: "About Pavan", region: "basecamp", position: [-7.5, 0, -3.5], kind: "about" },
   { id: "int-resume", label: "Resume", region: "basecamp", position: [7.5, 0, -3.5], kind: "resume" },
 
-  // Greenwoods (5 Projects inside 40x40m, none in Radiation Zone corner (-14, -13))
-  { id: "int-proj-ledger", label: "01 Distributed Ledger ABM", region: "greenwoods", position: gwPos(10, 8), kind: "project", refId: "ledger-abm" },
-  { id: "int-proj-selectshans", label: "02 SelectShans - RDT", region: "greenwoods", position: gwPos(11, -9), kind: "project", refId: "selectshans" },
-  { id: "int-proj-khata", label: "03 My Khata - Ledger System", region: "greenwoods", position: gwPos(0, -14), kind: "project", refId: "my-khata" },
-  { id: "int-proj-lexitree", label: "04 LexiTree - AVL Word Counter", region: "greenwoods", position: gwPos(-11, 2), kind: "project", refId: "lexitree" },
-  { id: "int-proj-rythu", label: "05 Rythu Mitra", region: "greenwoods", position: gwPos(-10, 12), kind: "project", refId: "rythu-mitra" },
+  // Greenwoods (5 Projects — each right in front of its signboard, clear and reachable from road!)
+  { id: "int-proj-ledger", label: "01 Distributed Ledger ABM", region: "greenwoods", position: gwPos(GW_POS.projLedger[0] + 4.0, GW_POS.projLedger[1]), kind: "project", refId: "ledger-abm" },
+  { id: "int-proj-selectshans", label: "02 SelectShans - RDT", region: "greenwoods", position: gwPos(GW_POS.projSecurity[0] + 6.5, GW_POS.projSecurity[1] + 2.0), kind: "project", refId: "selectshans" },
+  { id: "int-proj-khata", label: "03 My Khata - Greenwood Bank", region: "greenwoods", position: gwPos(GW_POS.projBank[0], GW_POS.projBank[1] + 7.2), kind: "project", refId: "my-khata" },
+  { id: "int-proj-lexitree", label: "04 LexiTree - AVL Word Counter", region: "greenwoods", position: gwPos(GW_POS.projPeepal[0] + 3.8, GW_POS.projPeepal[1] + 2.8), kind: "project", refId: "lexitree" },
+  { id: "int-proj-rythu", label: "05 Rythu Mitra", region: "greenwoods", position: gwPos(GW_POS.projFarmland[0] + 13.5, GW_POS.projFarmland[1] + 5.5), kind: "project", refId: "rythu-mitra" },
 
   // Quarry (enlarged yard ~62x56m, 5 distinct buildings renamed to ore names)
   { id: "int-skill-languages", label: "Cobalt", region: "quarry", position: qPos(-19.0, 7.0), kind: "skill-cluster", refId: "languages" },

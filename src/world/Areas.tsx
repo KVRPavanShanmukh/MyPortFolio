@@ -7,11 +7,9 @@ import {
   AREA_CENTERS,
   AREA_DIRS,
   INTERACTABLES,
-  RADIATION_ZONE,
   getTerrainHeight,
 } from "../data/worldLayout";
 import { useGameStore } from "../state/useGameStore";
-import { FloatingLabel } from "./BaseCampArea";
 import { openInteractable } from "./PlayerRig";
 import { HandcraftedQuarry } from "./QuarryModel";
 import {
@@ -27,6 +25,21 @@ import { PostOffice } from "./burlington/PostOffice";
 import { Supermarket } from "./burlington/Supermarket";
 import { PortfolioTower } from "./burlington/PortfolioTower";
 import { BurlingtonPeople } from "./burlington/BurlingtonPeople";
+import { BurlingtonMall } from "./burlington/BurlingtonMall";
+import { GW_POS } from "./greenwoods/greenwoodsLayout";
+import {
+  BankBridge,
+  ChemicalLab,
+  FarmlandPlot,
+  GreenwoodBank,
+  GreenwoodsCheckpost,
+  GreenwoodsOutpost,
+  GreenwoodsWindmills,
+  RadioStation,
+  SecurityStation,
+  SplitHillRocks,
+} from "./greenwoods/GreenwoodsLandmarks";
+import { GreenwoodsFarmers } from "./greenwoods/GreenwoodsFarmers";
 
 function clickItem(id: string) {
   return (e: { delta: number; stopPropagation: () => void }) => {
@@ -101,173 +114,101 @@ function Signboard({
   );
 }
 
-/* ================= GREENWOODS (North: center (0, -65), 40x40m) ================= */
-// Greenwoods & Radio Station scenery GLBs disabled; will be replaced by hand-crafted Three.js code in Step 2.
+function FlyingBird({ index }: { index: number }) {
+  const ref = useMemo(() => ({ current: null as THREE.Group | null }), []);
+  useFrame(({ clock }) => {
+    const g = ref.current;
+    if (!g) return;
+    const t = clock.getElapsedTime() * 0.35 + index * 1.1;
+    const r = 18 + (index % 3) * 9;
+    g.position.set(Math.cos(t) * r, 24 + Math.sin(t * 2.1 + index) * 2.5, -42 + Math.sin(t) * r);
+    g.rotation.y = -t;
+    g.rotation.z = Math.sin(t * 10 + index) * 0.25;
+  });
+  return (
+    <group ref={(el) => { ref.current = el; }}>
+      <mesh rotation={[0, 0, 0.25]} position={[-0.4, 0, 0]}>
+        <boxGeometry args={[0.85, 0.04, 0.22]} />
+        <meshBasicMaterial color="#1e293b" />
+      </mesh>
+      <mesh rotation={[0, 0, -0.25]} position={[0.4, 0, 0]}>
+        <boxGeometry args={[0.85, 0.04, 0.22]} />
+        <meshBasicMaterial color="#1e293b" />
+      </mesh>
+    </group>
+  );
+}
+
+/* ================= GREENWOODS (North: Stage 1 rebuild — zero animals, zero box farmers) ================= */
 function GreenwoodsArea({ active: _active }: { active: boolean }) {
-  const dirtTex = useTexture("./textures/world/dirt_floor_diff.webp");
-  useMemo(() => {
-    dirtTex.wrapS = dirtTex.wrapT = THREE.RepeatWrapping;
-    dirtTex.repeat.set(6, 6);
-    dirtTex.colorSpace = THREE.SRGBColorSpace;
-  }, [dirtTex]);
-
   const [cx, cz] = AREA_CENTERS.greenwoods;
-  const cy = getTerrainHeight(cx, cz);
-
-  // Subtle haze particles inside Radiation Zone corner (local -14, -13)
-  const radHazeGeo = useMemo(() => {
-    const g = new THREE.BufferGeometry();
-    const pts = new Float32Array(70 * 3);
-    for (let i = 0; i < 70; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const r = Math.random() * 5.2;
-      pts[i * 3] = Math.cos(a) * r;
-      pts[i * 3 + 1] = 0.25 + Math.random() * 2.4;
-      pts[i * 3 + 2] = Math.sin(a) * r;
-    }
-    g.setAttribute("position", new THREE.BufferAttribute(pts, 3));
-    return g;
-  }, []);
-
-  const openProj = (id: string) => {
-    const it = INTERACTABLES.find((x) => x.id === id);
-    if (it) openInteractable(it);
-  };
+  const gwY = (lx: number, lz: number) => getTerrainHeight(cx + lx, cz + lz);
 
   return (
-    <group position={[cx, cy, cz]} rotation={[0, AREA_DIRS.greenwoods.yaw, 0]} name="area-greenwoods">
-      {/* Ground patch */}
-      <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[40, 40]} />
-        <meshStandardMaterial map={dirtTex} color="#a7c492" roughness={0.92} />
-      </mesh>
-      {/* Woodland path */}
-      <mesh position={[0, 0.06, 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[4.2, 34]} />
-        <meshStandardMaterial map={dirtTex} color="#c4a782" roughness={0.9} />
-      </mesh>
+    <group position={[cx, 0, cz]} rotation={[0, AREA_DIRS.greenwoods.yaw, 0]} name="area-greenwoods">
+      {/* Closed slope-following 4 m stone compound wall + exact toll gate (captcha) */}
+      <GreenwoodsCheckpost />
 
-      {/* Skyline landmark visible from Base Camp when far away */}
-      <mesh position={[10, 6.2, 8]} castShadow>
-        <cylinderGeometry args={[0.14, 0.48, 12.4, 6]} />
-        <meshStandardMaterial color="#475569" wireframe />
-      </mesh>
+      {/* Hand-built Radio Station & Greenwoods Outpost (sunk stone foundations, zero GLBs!) */}
+      <RadioStation position={GW_POS.radioStation} />
+      <GreenwoodsOutpost position={GW_POS.outpost} />
 
-      {/* 5 Project Signboards (None inside Radiation Zone (-14, -13)) */}
+      {/* Distant ridge windmills, solid 3D bridge to Bank & rocky crags embedded into Split Hill knife-cut walls */}
+      <GreenwoodsWindmills />
+      <BankBridge />
+      <GreenwoodBank />
+      <SecurityStation />
+      <FarmlandPlot />
+      <SplitHillRocks />
+      <ChemicalLab />
+      <GreenwoodsFarmers />
+
+      {/* Flocks of simple gliding birds flying overhead in Greenwoods */}
+      {[0, 1, 2, 3, 4, 5].map((bi) => (
+        <FlyingBird key={bi} index={bi} />
+      ))}
+
+      {/* 5 Project Signboards (title + ONE short line of context, clear & reachable from road!) */}
       <Signboard
-        position={[7.2, 0, 8]}
-        rotationY={-0.75}
+        position={[GW_POS.projLedger[0] + 4.0, gwY(GW_POS.projLedger[0] + 4.0, GW_POS.projLedger[1]), GW_POS.projLedger[1]]}
+        rotationY={-0.3}
         title="01 Distributed Ledger ABM"
-        lines={["Capstone 1 • 13 Phases", "Java, Spring Boot, React, Docker"]}
+        lines={["Adversarial blockchain network simulation"]}
         accent="#0284c7"
         onClick={clickItem("int-proj-ledger")}
       />
-      <FloatingLabel position={[10, 10.5, 8]} text="01 WORK" onClick={() => openProj("int-proj-ledger")} />
-
-      <group position={[11, 0, -9]} onClick={clickItem("int-proj-selectshans")}>
-        <RigidBody type="fixed">
-          <mesh position={[2.2, 1.3, 0]} castShadow userData={{ camCollider: true }}>
-            <boxGeometry args={[3.4, 2.6, 2.2]} />
-            <meshStandardMaterial color="#2c4a63" roughness={0.78} metalness={0.3} />
-          </mesh>
-        </RigidBody>
-        <Signboard
-          position={[-0.6, 0, 0.8]}
-          rotationY={-0.7}
-          title="02 SelectShans - RDT"
-          lines={["Ransomware Detection", "Python, Flask, React.js, MySQL"]}
-          accent="#65a30d"
-        />
-      </group>
-
-      <group position={[0, 0, -14]} onClick={clickItem("int-proj-khata")}>
-        <RigidBody type="fixed">
-          <mesh position={[0, 1.4, -2.2]} castShadow userData={{ camCollider: true }}>
-            <boxGeometry args={[3.6, 2.8, 2.4]} />
-            <meshStandardMaterial color="#855836" roughness={0.85} />
-          </mesh>
-        </RigidBody>
-        <Signboard
-          position={[0, 0, 0]}
-          rotationY={0}
-          title="03 My Khata - Ledger System"
-          lines={["Secure Banking & MFA", "React, Spring Boot, AWS, CI/CD"]}
-          accent="#e11d48"
-        />
-      </group>
-
-      <group position={[-11, 0, 2]} onClick={clickItem("int-proj-lexitree")}>
-        <mesh position={[-2.2, 2.2, 0]} castShadow>
-          <cylinderGeometry args={[0.45, 0.75, 4.4, 8]} />
-          <meshStandardMaterial color="#6b4423" roughness={0.9} />
-        </mesh>
-        <mesh position={[-2.2, 5.0, 0]} castShadow>
-          <dodecahedronGeometry args={[2.3, 1]} />
-          <meshStandardMaterial color="#2e7d32" roughness={0.85} />
-        </mesh>
-        <Signboard
-          position={[0.6, 0, 0.6]}
-          rotationY={0.8}
-          title="04 LexiTree - AVL Word Counter"
-          lines={["O(log n) AVL Tree Analysis", "React.js, Azure, Data Structures"]}
-          accent="#2563eb"
-        />
-      </group>
-
-      <group position={[-10, 0, 12]} onClick={clickItem("int-proj-rythu")}>
-        <mesh position={[-2.2, 0.08, 0]}>
-          <boxGeometry args={[3.2, 0.16, 2.8]} />
-          <meshStandardMaterial color="#3f6212" roughness={0.92} />
-        </mesh>
-        <Signboard
-          position={[0.6, 0, 0.4]}
-          rotationY={0.7}
-          title="05 Rythu Mitra"
-          lines={["Multilingual Voice Assistant", "Node.js, PostgreSQL, Supabase"]}
-          accent="#059669"
-        />
-      </group>
-
-      {/* Marked 12m Radiation Zone Corner (local (-14, -13), radius 6m) */}
-      <group position={[-14, 0, -13]}>
-        <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[RADIATION_ZONE.radius, 32]} />
-          <meshStandardMaterial color="#4d7c0f" emissive="#84cc16" emissiveIntensity={0.45} roughness={0.4} transparent opacity={0.82} />
-        </mesh>
-        <mesh position={[0, 0.08, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[RADIATION_ZONE.radius - 0.35, RADIATION_ZONE.radius, 32]} />
-          <meshBasicMaterial color="#eab308" side={THREE.DoubleSide} />
-        </mesh>
-        {/* Warning signposts around edge */}
-        {[0, 1.5, 3.1, 4.7].map((ang, i) => (
-          <group key={i} position={[Math.cos(ang) * RADIATION_ZONE.radius, 0, Math.sin(ang) * RADIATION_ZONE.radius]}>
-            <mesh position={[0, 0.8, 0]} castShadow>
-              <cylinderGeometry args={[0.07, 0.07, 1.6, 6]} />
-              <meshStandardMaterial color="#eab308" roughness={0.6} />
-            </mesh>
-            <mesh position={[0, 1.55, 0]}>
-              <boxGeometry args={[0.9, 0.45, 0.08]} />
-              <meshBasicMaterial color="#18181b" />
-            </mesh>
-            <Text position={[0, 1.55, 0.05]} fontSize={0.14} color="#facc15" anchorX="center" anchorY="middle">
-              ☢ DANGER
-            </Text>
-          </group>
-        ))}
-        {/* Hazard barrels & green haze */}
-        <mesh position={[0, 0.55, 0]} castShadow>
-          <cylinderGeometry args={[0.36, 0.36, 1.1, 10]} />
-          <meshStandardMaterial color="#eab308" roughness={0.5} />
-        </mesh>
-        <mesh position={[1.0, 0.55, 0.7]} castShadow>
-          <cylinderGeometry args={[0.36, 0.36, 1.1, 10]} />
-          <meshStandardMaterial color="#84cc16" emissive="#65a30d" emissiveIntensity={0.6} />
-        </mesh>
-        <points geometry={radHazeGeo}>
-          <pointsMaterial size={0.18} color="#bef264" transparent opacity={0.65} depthWrite={false} />
-        </points>
-        <pointLight position={[0, 1.8, 0]} color="#84cc16" intensity={3.5} distance={12} />
-      </group>
+      <Signboard
+        position={[GW_POS.projSecurity[0] + 6.5, gwY(GW_POS.projSecurity[0] + 6.5, GW_POS.projSecurity[1] + 2.0), GW_POS.projSecurity[1] + 2.0]}
+        rotationY={0.7}
+        title="02 SelectShans - RDT"
+        lines={["Real-time ransomware detection system"]}
+        accent="#65a30d"
+        onClick={clickItem("int-proj-selectshans")}
+      />
+      <Signboard
+        position={[GW_POS.projBank[0], gwY(GW_POS.projBank[0], GW_POS.projBank[1] + 7.2), GW_POS.projBank[1] + 7.2]}
+        rotationY={0}
+        title="03 My Khata - Ledger System"
+        lines={["Secure banking & transaction ledger"]}
+        accent="#e11d48"
+        onClick={clickItem("int-proj-khata")}
+      />
+      <Signboard
+        position={[GW_POS.projPeepal[0] + 3.8, gwY(GW_POS.projPeepal[0] + 3.8, GW_POS.projPeepal[1] + 2.8), GW_POS.projPeepal[1] + 2.8]}
+        rotationY={0.55}
+        title="04 LexiTree - AVL Word Counter"
+        lines={["Balanced tree text frequency analyzer"]}
+        accent="#2563eb"
+        onClick={clickItem("int-proj-lexitree")}
+      />
+      <Signboard
+        position={[GW_POS.projFarmland[0] + 13.5, gwY(GW_POS.projFarmland[0] + 13.5, GW_POS.projFarmland[1] + 5.5), GW_POS.projFarmland[1] + 5.5]}
+        rotationY={-0.35}
+        title="05 Rythu Mitra"
+        lines={["Multilingual voice assistant for farmers"]}
+        accent="#059669"
+        onClick={clickItem("int-proj-rythu")}
+      />
     </group>
   );
 }
@@ -353,6 +294,7 @@ function BurlingtonArea({ active }: { active: boolean }) {
 
       {/* Portfolio Tower always visible on skyline (lift & floor 22 active inside Burlington) */}
       <PortfolioTower />
+      <BurlingtonMall />
 
       {/* Heavy detailed interiors & 25-person crowd lazy-loaded only when approaching Burlington */}
       {active && (
@@ -380,8 +322,8 @@ export function Areas() {
     const dGw = Math.hypot(playerPos[0] - AREA_CENTERS.greenwoods[0], playerPos[2] - AREA_CENTERS.greenwoods[1]);
     const dQ = Math.hypot(playerPos[0] - AREA_CENTERS.quarry[0], playerPos[2] - AREA_CENTERS.quarry[1]);
     const dB = Math.hypot(playerPos[0] - AREA_CENTERS.burlington[0], playerPos[2] - AREA_CENTERS.burlington[1]);
-    if (dGw < 54 && !loadedGw) setLoadedGw(true);
-    else if (dGw > 64 && loadedGw) setLoadedGw(false);
+    if (dGw < 115 && !loadedGw) setLoadedGw(true);
+    else if (dGw > 140 && loadedGw) setLoadedGw(false);
     if (dQ < 54 && !loadedQ) setLoadedQ(true);
     else if (dQ > 64 && loadedQ) setLoadedQ(false);
     // Load Burlington interiors & people as soon as approaching its entrance (45m from Base Camp)
