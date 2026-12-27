@@ -22,6 +22,9 @@ interface WorldState {
   pointerLocked: boolean;
   insideSupermarket: boolean;
   teleportQueue: { position: [number, number, number]; yaw?: number; nonce: number } | null;
+  liftRiding: boolean;
+  liftTargetFloor: number;
+  liftCurrentFloor: number;
 
   // Survival vitals & inhaler (Section 5)
   hp: number;
@@ -44,6 +47,7 @@ interface WorldState {
   closePanel: () => void;
   requestTeleport: (position: [number, number, number], yaw?: number) => void;
   consumeTeleport: () => void;
+  setLiftState: (riding: boolean, currentFloor: number, targetFloor: number) => void;
   stepVitals: (dt: number, inRad: boolean, isBoosting: boolean) => void;
   useInhaler: () => void;
   dismissEvacMessage: () => void;
@@ -62,6 +66,9 @@ export const useGameStore = create<WorldState>((set, get) => ({
   pointerLocked: false,
   insideSupermarket: false,
   teleportQueue: null,
+  liftRiding: false,
+  liftTargetFloor: 1,
+  liftCurrentFloor: 1,
 
   hp: 100,
   ep: 100,
@@ -94,6 +101,8 @@ export const useGameStore = create<WorldState>((set, get) => ({
       activePanel: null,
     }),
   consumeTeleport: () => set({ teleportQueue: null }),
+  setLiftState: (liftRiding, liftCurrentFloor, liftTargetFloor) =>
+    set({ liftRiding, liftCurrentFloor, liftTargetFloor }),
 
   stepVitals: (dt, inRad, isBoosting) => {
     const s = get();
@@ -123,6 +132,17 @@ export const useGameStore = create<WorldState>((set, get) => ({
       }
     } else {
       nextCd = 0;
+    }
+
+    // Skip store notification when vitals haven't changed (avoids 60Hz HUD re-renders!)
+    if (
+      Math.abs(nextHp - s.hp) < 0.001 &&
+      Math.abs(nextEp - s.ep) < 0.001 &&
+      nextInhalers === s.inhalers &&
+      Math.abs(nextCd - s.inhalerCooldown) < 0.001 &&
+      inRad === s.inRadiation
+    ) {
+      return;
     }
 
     // HP reaches 0 -> trigger fade-out and return to Base Camp

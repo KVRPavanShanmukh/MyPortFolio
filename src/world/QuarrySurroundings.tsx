@@ -145,8 +145,16 @@ export function GiantMiningCrane({ position }: { position: [number, number, numb
   );
 }
 
-/** One patrolling Quarry Walker that turns and walks toward the player with a red outline, then stops short (no damage!) */
-function QuarryWalkerInner() {
+/** Harmless patrolling Quarry Walker with gentle red outline when nearby */
+function QuarryWalkerInner({
+  startPos,
+  patrolLocal,
+  speed = 1.15,
+}: {
+  startPos: [number, number, number];
+  patrolLocal: [number, number][];
+  speed?: number;
+}) {
   const gltf = useMeshoptGLTF("./models/characters/walker.glb");
   const groupRef = useRef<THREE.Group>(null);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
@@ -154,16 +162,6 @@ function QuarryWalkerInner() {
   const actionsRef = useRef<Record<string, THREE.AnimationAction>>({});
   const currentClip = useRef("idle");
   const wpIdx = useRef(0);
-
-  const patrolLocal: [number, number][] = useMemo(
-    () => [
-      [8.5, 8.5],
-      [12.5, 2.5],
-      [9.5, -2.0],
-      [6.0, 4.5],
-    ],
-    [],
-  );
 
   const { cloned, outlineMat } = useMemo(() => {
     const clone = SkeletonUtils.clone(gltf.scene);
@@ -266,7 +264,7 @@ function QuarryWalkerInner() {
         wpIdx.current = (wpIdx.current + 1) % patrolLocal.length;
       } else {
         setClip("walk");
-        const step = Math.min(dist, 1.15 * dt);
+        const step = Math.min(dist, speed * dt);
         g.position.x += (dx / dist) * step;
         g.position.z += (dz / dist) * step;
         const yaw = Math.atan2(dx, dz);
@@ -281,7 +279,7 @@ function QuarryWalkerInner() {
   });
 
   return (
-    <group ref={groupRef} position={[8.5, 0, 8.5]}>
+    <group ref={groupRef} position={startPos}>
       <primitive object={cloned} />
     </group>
   );
@@ -493,9 +491,28 @@ export function QuarrySurroundings() {
         </group>
       ))}
 
-      {/* One Red-Outlined Approaching Quarry Walker */}
+      {/* Two harmless Quarry Walkers */}
       <Suspense fallback={null}>
-        <QuarryWalkerInner />
+        <QuarryWalkerInner
+          startPos={[8.5, 0, 8.5]}
+          patrolLocal={[
+            [8.5, 8.5],
+            [12.5, 2.5],
+            [9.5, -2.0],
+            [6.0, 4.5],
+          ]}
+          speed={1.15}
+        />
+        <QuarryWalkerInner
+          startPos={[-8.5, 0, 3.0]}
+          patrolLocal={[
+            [-8.5, 3.0],
+            [-12.5, -2.5],
+            [-9.0, -7.5],
+            [-6.5, 0.5],
+          ]}
+          speed={1.0}
+        />
       </Suspense>
     </group>
   );

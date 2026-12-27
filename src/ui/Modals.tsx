@@ -162,7 +162,7 @@ export function Modals() {
               : [PORTFOLIO.experiences.find((e) => e.id === activePanel.expId) ?? PORTFOLIO.experiences[0]];
           return (
             <div className="modal-body">
-              <span className="modal-tag">Experience</span>
+              <span className="modal-tag">Plutonium Ore Stand</span>
               <h2>{activePanel.expId === "all" ? "Internships & Experience" : list[0].company}</h2>
               <div className="modal-stack">
                 {list.map((exp) => (
@@ -291,13 +291,13 @@ export function Modals() {
                 <circle cx="0" cy="0" r="14" fill="#f1f5f9" stroke="#64748b" strokeWidth="1.5" />
 
                 <text x={AREA_CENTERS.greenwoods[0]} y={AREA_CENTERS.greenwoods[1] - 24} fill="#0f172a" fontSize="6.5" fontWeight="800" textAnchor="middle">
-                  GREENWOODS (65m)
+                  GREENWOODS
                 </text>
                 <text x={AREA_CENTERS.quarry[0]} y={AREA_CENTERS.quarry[1] + 28} fill="#0f172a" fontSize="6.5" fontWeight="800" textAnchor="middle">
-                  QUARRY (65m)
+                  QUARRY
                 </text>
                 <text x={AREA_CENTERS.burlington[0]} y={AREA_CENTERS.burlington[1] + 28} fill="#0f172a" fontSize="6.5" fontWeight="800" textAnchor="middle">
-                  BURLINGTON (65m)
+                  BURLINGTON
                 </text>
                 <text x="0" y="19" fill="#475569" fontSize="5.5" fontWeight="700" textAnchor="middle">
                   BASE CAMP

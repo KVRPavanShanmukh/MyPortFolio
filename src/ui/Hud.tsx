@@ -1,14 +1,14 @@
-import { useRef, useState } from "react";
-import { INTERACTABLES, REGION_META } from "../data/worldLayout";
+import { useEffect, useRef, useState } from "react";
+import { INTERACTABLES } from "../data/worldLayout";
 import { PORTFOLIO } from "../data/portfolio";
 import { useGameStore } from "../state/useGameStore";
 import { isTouchDevice } from "../utils/webgl";
 import { openInteractable } from "../world/PlayerRig";
+import { liftCabinState } from "../world/burlington/PortfolioTower";
 import { Minimap } from "./Minimap";
 import "./hud.css";
 
 export function Hud() {
-  const currentRegion = useGameStore((s) => s.currentRegion);
   const nearestInteractableId = useGameStore((s) => s.nearestInteractableId);
   const pointerLocked = useGameStore((s) => s.pointerLocked);
   const activePanel = useGameStore((s) => s.activePanel);
@@ -19,6 +19,8 @@ export function Hud() {
   const inRadiation = useGameStore((s) => s.inRadiation);
   const fadingOut = useGameStore((s) => s.fadingOut);
   const evacMessage = useGameStore((s) => s.evacMessage);
+  const liftRiding = useGameStore((s) => s.liftRiding);
+  const liftCurrentFloor = useGameStore((s) => s.liftCurrentFloor);
 
   const openPanel = useGameStore((s) => s.openPanel);
   const useInhaler = useGameStore((s) => s.useInhaler);
@@ -28,22 +30,33 @@ export function Hud() {
 
   const [isTouch] = useState(() => isTouchDevice());
   const [joyOffset, setJoyOffset] = useState({ x: 0, y: 0 });
+  const [nearLift, setNearLift] = useState(false);
   const joyOrigin = useRef<{ x: number; y: number } | null>(null);
 
-  const regionMeta = REGION_META[currentRegion];
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNearLift(liftCabinState.nearLift || liftCabinState.active);
+    }, 150);
+    return () => window.clearInterval(id);
+  }, []);
+
   const nearestItem = INTERACTABLES.find((x) => x.id === nearestInteractableId);
   const canUseInhaler = hp < 100 && inhalers > 0;
+  const callLift = (dir: "up" | "down") => {
+    const api = (window as unknown as Record<string, { goUp?: () => void; goDown?: () => void }>).__portfolioLift;
+    if (dir === "up") api?.goUp?.();
+    else api?.goDown?.();
+  };
 
   return (
     <div className="hud-root" aria-label="World HUD">
       {/* Fade-out overlay when HP drops to 0 */}
       {fadingOut && <div className="hud-fade-overlay" />}
 
-      {/* TOP LEFT: Name, Back link, HP, EP, Inhaler & Countdown ONLY */}
+      {/* TOP LEFT: Name, Back link, HP, EP, Inhaler & Countdown ONLY (no area label pill!) */}
       <div className="hud-top-left">
         <div className="hud-identity">
           <span className="hud-player-name">{PORTFOLIO.shortName}</span>
-          <span className="hud-region-pill">{regionMeta.name}</span>
           <a href="./index.html" className="hud-back-link">
             Back to portfolio
           </a>
@@ -121,8 +134,54 @@ export function Hud() {
         <Minimap />
       </div>
 
-      {/* BOTTOM CENTER: Short View Prompt */}
-      {nearestItem && !activePanel && (
+      {/* BOTTOM CENTER: Portfolio Tower Lift Controls OR Short View Prompt */}
+      {nearLift && !activePanel && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: 24,
+            left: "50%",
+            transform: "translateX(-50%)",
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            background: "rgba(15, 23, 42, 0.9)",
+            color: "#f8fafc",
+            padding: "10px 16px",
+            borderRadius: 12,
+            border: "1px solid rgba(56, 189, 248, 0.45)",
+            pointerEvents: "auto",
+            zIndex: 20,
+            fontSize: 13,
+            fontWeight: 600,
+          }}
+        >
+          <kbd>E</kbd>
+          <span>Lift — Floor {liftCurrentFloor}</span>
+          {liftRiding ? (
+            <span style={{ color: "#38bdf8" }}>Moving...</span>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => callLift("up")}
+                style={{ background: "#0284c7", color: "#fff", border: "none", borderRadius: 8, padding: "6px 12px", fontWeight: 700, cursor: "pointer" }}
+              >
+                Go up
+              </button>
+              <button
+                type="button"
+                onClick={() => callLift("down")}
+                style={{ background: "#e11d48", color: "#fff", border: "none", borderRadius: 8, padding: "6px 12px", fontWeight: 700, cursor: "pointer" }}
+              >
+                Go down
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {!nearLift && nearestItem && !activePanel && (
         <button
           type="button"
           className="hud-view-prompt"

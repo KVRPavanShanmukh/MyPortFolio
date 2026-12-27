@@ -412,12 +412,12 @@ export function BaseCampArea() {
       <StringLightsSpan a={posts[3]} b={posts[5]} />
       <StringLightsSpan a={posts[4]} b={posts[5]} />
 
-      {/* Three 120-degree Distance Signposts */}
+      {/* Three 120-degree Distance Signposts — names only */}
       <DistanceSignpost
         dirX={AREA_DIRS.greenwoods.dx}
         dirZ={AREA_DIRS.greenwoods.dz}
         yaw={AREA_DIRS.greenwoods.yaw}
-        title="GREENWOODS (Projects)"
+        title="Greenwoods"
         distanceText={`${AREA_ENTRANCE_DIST}m ↑`}
         accent="#16a34a"
       />
@@ -425,7 +425,7 @@ export function BaseCampArea() {
         dirX={AREA_DIRS.quarry.dx}
         dirZ={AREA_DIRS.quarry.dz}
         yaw={AREA_DIRS.quarry.yaw}
-        title="QUARRY (Skills & Exp)"
+        title="Quarry"
         distanceText={`${AREA_ENTRANCE_DIST}m ↑`}
         accent="#ea580c"
       />
@@ -433,7 +433,7 @@ export function BaseCampArea() {
         dirX={AREA_DIRS.burlington.dx}
         dirZ={AREA_DIRS.burlington.dz}
         yaw={AREA_DIRS.burlington.yaw}
-        title="BURLINGTON (Town)"
+        title="Burlington"
         distanceText={`${AREA_ENTRANCE_DIST}m ↑`}
         accent="#0284c7"
       />

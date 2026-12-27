@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useTexture } from "@react-three/drei";
-import { AREA_CENTERS, getRoadDistance, getTerrainHeight } from "../data/worldLayout";
+import { AREA_CENTERS, getRoadDistance, getTerrainHeight, isInsideBurlington } from "../data/worldLayout";
 import { getLeafCardTexture, getPineCardTexture, mulberry32 } from "./proceduralTextures";
 
 function createGrassTexture(): THREE.CanvasTexture {
@@ -36,7 +36,8 @@ function isClearZone(x: number, z: number): boolean {
   if (getRoadDistance(x, z) < 5.8) return true;
   if (Math.hypot(x - AREA_CENTERS.greenwoods[0], z - AREA_CENTERS.greenwoods[1]) < 21.5) return true;
   if (Math.hypot(x - AREA_CENTERS.quarry[0], z - AREA_CENTERS.quarry[1]) < 39.5) return true;
-  if (Math.hypot(x - AREA_CENTERS.burlington[0], z - AREA_CENTERS.burlington[1]) < 21.5) return true;
+  // Clear all forest inside and just outside enlarged Burlington city
+  if (isInsideBurlington(x, z, 9)) return true;
   return false;
 }
 
@@ -334,7 +335,7 @@ export function Foliage() {
       const z = Math.sin(ang) * rad;
       if (getRoadDistance(x, z) < 4.5) continue;
       if (Math.hypot(x - AREA_CENTERS.quarry[0], z - AREA_CENTERS.quarry[1]) < 38.5) continue;
-      if (Math.hypot(x - AREA_CENTERS.burlington[0], z - AREA_CENTERS.burlington[1]) < 19.5) continue;
+      if (isInsideBurlington(x, z, 6)) continue;
       grass.push({ x, y: getTerrainHeight(x, z) - 0.04, z, s: 0.78 + rng() * 0.75, ry: rng() * Math.PI * 2 });
     }
 

@@ -78,6 +78,25 @@ export function getRoadDistance(x: number, z: number): number {
   return Math.min(dGw, dQ, dB);
 }
 
+// Expanded Burlington futuristic city bounds (local coordinates relative to AREA_CENTERS.burlington).
+// Entrance gate stays at local (0, +20) => EXACTLY 45m from Base Camp (0, 0).
+export const BURLINGTON_BOUNDS = {
+  minX: -52,
+  maxX: 52,
+  minZ: -88,
+  maxZ: 20,
+} as const;
+
+export function isInsideBurlington(wx: number, wz: number, margin = 0): boolean {
+  const [lx, lz] = worldToAreaLocal("burlington", wx, wz);
+  return (
+    lx >= BURLINGTON_BOUNDS.minX - margin &&
+    lx <= BURLINGTON_BOUNDS.maxX + margin &&
+    lz >= BURLINGTON_BOUNDS.minZ - margin &&
+    lz <= BURLINGTON_BOUNDS.maxZ + margin
+  );
+}
+
 export function getTerrainHeight(x: number, z: number): number {
   const distCamp = Math.hypot(x, z);
   const campFlat = Math.max(0, 1 - Math.max(0, distCamp - 17) / 8);
@@ -88,8 +107,12 @@ export function getTerrainHeight(x: number, z: number): number {
   const qDist = Math.hypot(x - AREA_CENTERS.quarry[0], z - AREA_CENTERS.quarry[1]);
   const qFlat = Math.max(0, 1 - Math.max(0, qDist - 36) / 10);
 
-  const bDist = Math.hypot(x - AREA_CENTERS.burlington[0], z - AREA_CENTERS.burlington[1]);
-  const bFlat = Math.max(0, 1 - Math.max(0, bDist - 21) / 8);
+  // Smoothly flatten expanded Burlington city footprint
+  const [blx, blz] = worldToAreaLocal("burlington", x, z);
+  const bOutX = Math.max(0, BURLINGTON_BOUNDS.minX - blx, blx - BURLINGTON_BOUNDS.maxX);
+  const bOutZ = Math.max(0, BURLINGTON_BOUNDS.minZ - blz, blz - BURLINGTON_BOUNDS.maxZ);
+  const bEdgeDist = Math.hypot(bOutX, bOutZ);
+  const bFlat = Math.max(0, 1 - bEdgeDist / 12);
 
   const roadDist = getRoadDistance(x, z);
   const roadFlat = Math.max(0, 1 - Math.max(0, roadDist - 3.6) / 5.0);
@@ -100,11 +123,11 @@ export function getTerrainHeight(x: number, z: number): number {
     Math.sin(x * 0.11 + z * 0.08) * 0.65 +
     Math.cos(x * 0.022 - z * 0.026) * 1.4;
 
-  // Perimeter rim gentle rise outside 105m
-  const rim = Math.max(0, (distCamp - 102) * 0.25);
+  // Perimeter rim gentle rise outside 185m
+  const rim = Math.max(0, (distCamp - 185) * 0.2);
 
   const flatFactor = Math.max(campFlat, gwFlat, qFlat, bFlat, roadFlat);
-  const microBump = (Math.sin(x * 0.25) * Math.cos(z * 0.25) * 0.08) * (1 - roadFlat);
+  const microBump = Math.sin(x * 0.25) * Math.cos(z * 0.25) * 0.08 * (1 - Math.max(roadFlat, bFlat));
 
   // Radiation corner shallow crater
   const radDist = Math.hypot(x - RADIATION_ZONE.center[0], z - RADIATION_ZONE.center[1]);
@@ -116,7 +139,7 @@ export function getTerrainHeight(x: number, z: number): number {
 export function detectRegion(x: number, z: number): RegionId {
   if (Math.hypot(x - AREA_CENTERS.greenwoods[0], z - AREA_CENTERS.greenwoods[1]) <= 27) return "greenwoods";
   if (Math.hypot(x - AREA_CENTERS.quarry[0], z - AREA_CENTERS.quarry[1]) <= 38) return "quarry";
-  if (Math.hypot(x - AREA_CENTERS.burlington[0], z - AREA_CENTERS.burlington[1]) <= 27) return "burlington";
+  if (isInsideBurlington(x, z, 4)) return "burlington";
   return "basecamp";
 }
 
@@ -124,7 +147,7 @@ export const REGION_META: Record<RegionId, { name: string; subtitle: string }> =
   basecamp: { name: "Base Camp", subtitle: "Home Yard" },
   greenwoods: { name: "Greenwoods", subtitle: "Projects" },
   quarry: { name: "Quarry", subtitle: "Skills & Experience" },
-  burlington: { name: "Burlington", subtitle: "Education, Credentials & Contact" },
+  burlington: { name: "Burlington", subtitle: "Futuristic City" },
 };
 
 export interface FastTravelPoint {
@@ -136,24 +159,24 @@ export interface FastTravelPoint {
 }
 
 export const FAST_TRAVEL_POINTS: FastTravelPoint[] = [
-  { id: "ft-basecamp", label: "Base Camp (About & Resume)", region: "basecamp", position: [0, 1.2, 8], yaw: 0 },
+  { id: "ft-basecamp", label: "Base Camp", region: "basecamp", position: [0, 1.2, 8], yaw: 0 },
   {
     id: "ft-greenwoods",
-    label: "Greenwoods Entrance (Projects)",
+    label: "Greenwoods",
     region: "greenwoods",
     position: [AREA_ENTRANCES.greenwoods[0], 1.2, AREA_ENTRANCES.greenwoods[1] + 2],
     yaw: AREA_DIRS.greenwoods.yaw,
   },
   {
     id: "ft-quarry",
-    label: "Quarry Entrance (Skills & Experience)",
+    label: "Quarry",
     region: "quarry",
     position: [AREA_ENTRANCES.quarry[0] - AREA_DIRS.quarry.dx * 2, 1.2, AREA_ENTRANCES.quarry[1] - AREA_DIRS.quarry.dz * 2],
     yaw: AREA_DIRS.quarry.yaw,
   },
   {
     id: "ft-burlington",
-    label: "Burlington Entrance (Town)",
+    label: "Burlington",
     region: "burlington",
     position: [AREA_ENTRANCES.burlington[0] - AREA_DIRS.burlington.dx * 2, 1.2, AREA_ENTRANCES.burlington[1] - AREA_DIRS.burlington.dz * 2],
     yaw: AREA_DIRS.burlington.yaw,
@@ -193,8 +216,8 @@ const bPos = (lx: number, lz: number): [number, number, number] => {
 
 export const INTERACTABLES: WorldInteractableDef[] = [
   // Base Camp
-  { id: "int-about", label: "About Pavan (Home Porch)", region: "basecamp", position: [-7.5, 0, -3.5], kind: "about" },
-  { id: "int-resume", label: "Resume (PDF)", region: "basecamp", position: [7.5, 0, -3.5], kind: "resume" },
+  { id: "int-about", label: "About Pavan", region: "basecamp", position: [-7.5, 0, -3.5], kind: "about" },
+  { id: "int-resume", label: "Resume", region: "basecamp", position: [7.5, 0, -3.5], kind: "resume" },
 
   // Greenwoods (5 Projects inside 40x40m, none in Radiation Zone corner (-14, -13))
   { id: "int-proj-ledger", label: "01 Distributed Ledger ABM", region: "greenwoods", position: gwPos(10, 8), kind: "project", refId: "ledger-abm" },
@@ -203,16 +226,16 @@ export const INTERACTABLES: WorldInteractableDef[] = [
   { id: "int-proj-lexitree", label: "04 LexiTree - AVL Word Counter", region: "greenwoods", position: gwPos(-11, 2), kind: "project", refId: "lexitree" },
   { id: "int-proj-rythu", label: "05 Rythu Mitra", region: "greenwoods", position: gwPos(-10, 12), kind: "project", refId: "rythu-mitra" },
 
-  // Quarry (enlarged yard ~62x56m, 5 distinct buildings in a wide arc around the 1.4x landmark)
-  { id: "int-skill-languages", label: "Cobalt: Languages", region: "quarry", position: qPos(-19.0, 7.0), kind: "skill-cluster", refId: "languages" },
-  { id: "int-skill-frameworks", label: "Azurite: Frameworks", region: "quarry", position: qPos(-18.5, -10.0), kind: "skill-cluster", refId: "frameworks" },
-  { id: "int-skill-devops", label: "Crimson: DevOps", region: "quarry", position: qPos(18.5, -10.0), kind: "skill-cluster", refId: "devops" },
-  { id: "int-skill-core", label: "Amber: Core CS", region: "quarry", position: qPos(19.0, 7.0), kind: "skill-cluster", refId: "core" },
-  { id: "int-exp-office", label: "Experience", region: "quarry", position: qPos(-11.5, 14.8), kind: "experience", refId: "all" },
+  // Quarry (enlarged yard ~62x56m, 5 distinct buildings renamed to ore names)
+  { id: "int-skill-languages", label: "Cobalt", region: "quarry", position: qPos(-19.0, 7.0), kind: "skill-cluster", refId: "languages" },
+  { id: "int-skill-frameworks", label: "Copper", region: "quarry", position: qPos(-18.5, -10.0), kind: "skill-cluster", refId: "frameworks" },
+  { id: "int-skill-devops", label: "Uranium", region: "quarry", position: qPos(18.5, -10.0), kind: "skill-cluster", refId: "devops" },
+  { id: "int-skill-core", label: "Iron", region: "quarry", position: qPos(19.0, 7.0), kind: "skill-cluster", refId: "core" },
+  { id: "int-exp-office", label: "Plutonium", region: "quarry", position: qPos(-11.5, 14.8), kind: "experience", refId: "all" },
 
-  // Burlington (40x40m town: School, Supermarket with certs, Bus shelter/Profiles, Post Office)
-  { id: "int-school", label: "Burlington School (Education)", region: "burlington", position: bPos(-11, 4), kind: "school" },
-  { id: "int-supermarket", label: "Supermarket (Certifications)", region: "burlington", position: bPos(10, -5), kind: "supermarket-shelf" },
-  { id: "int-billboards", label: "Coding Profiles (Bus Shelter)", region: "burlington", position: bPos(-4, 11), kind: "billboard" },
-  { id: "int-postoffice", label: "Post Office (Contact)", region: "burlington", position: bPos(-10, -11), kind: "postoffice" },
+  // Burlington (Expanded futuristic city)
+  { id: "int-school", label: "Burlington School", region: "burlington", position: bPos(-18, -6), kind: "school" },
+  { id: "int-supermarket", label: "Burlington Supermarket", region: "burlington", position: bPos(18, -32), kind: "supermarket-shelf" },
+  { id: "int-billboards", label: "Bus Stop", region: "burlington", position: bPos(-7.5, 11.5), kind: "billboard" },
+  { id: "int-postoffice", label: "Burlington Post Office", region: "burlington", position: bPos(-18, -32), kind: "postoffice" },
 ];

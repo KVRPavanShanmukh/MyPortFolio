@@ -17,7 +17,7 @@ export default function WorldExperience() {
       <Canvas
         shadows
         dpr={[1, 1.5]}
-        camera={{ fov: 56, near: 0.2, far: 360, position: [0, 4.2, 16] }}
+        camera={{ fov: 56, near: 0.2, far: 480, position: [0, 4.2, 16] }}
         gl={{
           antialias: true,
           powerPreference: "high-performance",

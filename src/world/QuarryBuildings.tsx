@@ -99,6 +99,50 @@ function useBuildingMats() {
   }, []);
 }
 
+/** Matching ore pile beside each Quarry building */
+function OrePile({
+  position,
+  color,
+  emissive,
+  emissiveIntensity = 0.0,
+  metalness = 0.55,
+  roughness = 0.42,
+}: {
+  position: [number, number, number];
+  color: string;
+  emissive?: string;
+  emissiveIntensity?: number;
+  metalness?: number;
+  roughness?: number;
+}) {
+  const chunks: { p: [number, number, number]; r: [number, number, number]; s: [number, number, number] }[] = [
+    { p: [0, 0.42, 0], r: [0.2, 0.4, 0.1], s: [0.95, 0.65, 0.85] },
+    { p: [-0.65, 0.28, 0.3], r: [0.5, 0.1, -0.3], s: [0.68, 0.5, 0.62] },
+    { p: [0.62, 0.3, 0.22], r: [-0.3, 0.8, 0.2], s: [0.72, 0.52, 0.6] },
+    { p: [-0.32, 0.32, -0.58], r: [0.1, 1.1, 0.4], s: [0.64, 0.55, 0.58] },
+    { p: [0.38, 0.26, -0.5], r: [0.4, -0.5, -0.2], s: [0.56, 0.46, 0.52] },
+    { p: [0.05, 0.78, -0.05], r: [0.3, 0.9, -0.2], s: [0.48, 0.46, 0.44] },
+    { p: [-0.95, 0.18, -0.2], r: [0.2, 0.3, 0.5], s: [0.38, 0.3, 0.35] },
+    { p: [0.95, 0.18, -0.15], r: [-0.2, -0.6, 0.3], s: [0.36, 0.28, 0.34] },
+  ];
+  return (
+    <group position={position}>
+      {chunks.map((c, i) => (
+        <mesh key={i} position={c.p} rotation={c.r} scale={c.s} castShadow receiveShadow>
+          <dodecahedronGeometry args={[0.68, 0]} />
+          <meshStandardMaterial
+            color={color}
+            emissive={emissive ?? "#000000"}
+            emissiveIntensity={emissiveIntensity}
+            metalness={metalness}
+            roughness={roughness}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 /** 1. Cobalt: Languages — Two-storey corrugated workshop with blue-painted trim, stairs, and chimney */
 export function CobaltLanguagesBuilding({
   position,
@@ -178,7 +222,9 @@ export function CobaltLanguagesBuilding({
         <cylinderGeometry args={[0.44, 0.4, 0.35, 12]} />
       </mesh>
 
-      <PaintedPlate text="Cobalt: Languages" position={[0.4, 3.4, 2.56]} accent="#0284c7" width={3.0} />
+      <PaintedPlate text="Cobalt" position={[0.4, 3.4, 2.56]} accent="#0284c7" width={2.3} />
+      {/* Cobalt ore pile */}
+      <OrePile position={[-4.9, 0, 2.2]} color="#0284c7" emissive="#0369a1" emissiveIntensity={0.28} metalness={0.62} roughness={0.35} />
     </group>
   );
 }
@@ -272,7 +318,9 @@ export function AzuriteFrameworksBuilding({
         </mesh>
       </group>
 
-      <PaintedPlate text="Azurite: Frameworks" position={[0, 4.15, 2.28]} accent="#2563eb" width={3.25} />
+      <PaintedPlate text="Copper" position={[0, 4.15, 2.28]} accent="#d97706" width={2.3} />
+      {/* Copper ore pile */}
+      <OrePile position={[5.6, 0, 2.0]} color="#c87533" emissive="#9a3412" emissiveIntensity={0.18} metalness={0.78} roughness={0.34} />
     </group>
   );
 }
@@ -364,7 +412,9 @@ export function CrimsonDevOpsBuilding({
         ))}
       </group>
 
-      <PaintedPlate text="Crimson: DevOps" position={[0, 1.05, 2.75]} accent="#e11d48" width={2.9} />
+      <PaintedPlate text="Uranium" position={[0, 1.05, 2.75]} accent="#65a30d" width={2.4} />
+      {/* Uranium ore pile */}
+      <OrePile position={[-5.2, 0, 2.2]} color="#65a30d" emissive="#84cc16" emissiveIntensity={0.72} metalness={0.3} roughness={0.38} />
     </group>
   );
 }
@@ -445,7 +495,9 @@ export function AmberCoreBuilding({
       ))}
       <pointLight position={[0, 2.0, 3.2]} color="#f59e0b" intensity={3.2} distance={10} />
 
-      <PaintedPlate text="Amber: Core CS" position={[0, 3.25, 2.6]} accent="#d97706" width={2.8} />
+      <PaintedPlate text="Iron" position={[0, 3.25, 2.6]} accent="#64748b" width={2.1} />
+      {/* Iron ore pile */}
+      <OrePile position={[5.1, 0, 2.0]} color="#71717a" metalness={0.82} roughness={0.42} />
     </group>
   );
 }
@@ -540,7 +592,9 @@ export function ExperienceOfficeBuilding({
         </mesh>
       </group>
 
-      <PaintedPlate text="Experience" position={[0, 4.02, 2.02]} accent="#0ea5e9" width={2.45} />
+      <PaintedPlate text="Plutonium" position={[0, 4.02, 2.02]} accent="#14b8a6" width={2.5} />
+      {/* Plutonium ore pile */}
+      <OrePile position={[-4.8, 0, 1.8]} color="#0d9488" emissive="#2dd4bf" emissiveIntensity={0.62} metalness={0.55} roughness={0.28} />
     </group>
   );
 }

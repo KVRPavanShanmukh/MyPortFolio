@@ -9,9 +9,10 @@ import {
   RADIATION_ZONE,
   getRoadDistance,
   getTerrainHeight,
+  isInsideBurlington,
 } from "../data/worldLayout";
 
-const WORLD_SIZE = 280;
+const WORLD_SIZE = 420;
 const SEGMENTS = 160;
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
@@ -37,9 +38,11 @@ function colorAt(x: number, z: number, target: THREE.Color) {
   const dGw = Math.hypot(x - AREA_CENTERS.greenwoods[0], z - AREA_CENTERS.greenwoods[1]);
   target.lerp(C_FOREST, 1 - smoothstep(14, 34, dGw));
 
-  // Softly blend toward Burlington meadow
-  const dB = Math.hypot(x - AREA_CENTERS.burlington[0], z - AREA_CENTERS.burlington[1]);
-  target.lerp(C_TOWN, 1 - smoothstep(14, 30, dB));
+  // Softly blend toward expanded Burlington urban slate tone
+  if (isInsideBurlington(x, z, 8)) {
+    const bCore = isInsideBurlington(x, z, 0) ? 0.92 : 0.45;
+    target.lerp(C_TOWN, bCore);
+  }
 
   // Softly blend toward warm Quarry ochre soil (enlarged yard)
   const dQ = Math.hypot(x - AREA_CENTERS.quarry[0], z - AREA_CENTERS.quarry[1]);
@@ -169,7 +172,7 @@ export function ConnectedTerrain() {
   return (
     <group>
       <RigidBody type="fixed" colliders="trimesh" friction={0}>
-        <mesh geometry={geometry} receiveShadow userData={{ camCollider: true }}>
+        <mesh geometry={geometry} receiveShadow userData={{ isTerrain: true }}>
           <meshStandardMaterial map={forestTex} vertexColors roughness={0.94} metalness={0.01} />
         </mesh>
       </RigidBody>
@@ -179,12 +182,12 @@ export function ConnectedTerrain() {
       <GravelPath dirX={AREA_DIRS.quarry.dx} dirZ={AREA_DIRS.quarry.dz} yaw={AREA_DIRS.quarry.yaw} roadTex={gravelTex} />
       <GravelPath dirX={AREA_DIRS.burlington.dx} dirZ={AREA_DIRS.burlington.dz} yaw={AREA_DIRS.burlington.yaw} roadTex={gravelTex} />
 
-      {/* Circular perimeter wall colliders */}
+      {/* Expanded world perimeter wall colliders */}
       <RigidBody type="fixed">
-        <CuboidCollider args={[140, 20, 2]} position={[0, 10, -138]} />
-        <CuboidCollider args={[140, 20, 2]} position={[0, 10, 138]} />
-        <CuboidCollider args={[2, 20, 140]} position={[-138, 10, 0]} />
-        <CuboidCollider args={[2, 20, 140]} position={[138, 10, 0]} />
+        <CuboidCollider args={[210, 20, 2]} position={[0, 10, -206]} />
+        <CuboidCollider args={[210, 20, 2]} position={[0, 10, 206]} />
+        <CuboidCollider args={[2, 20, 210]} position={[-206, 10, 0]} />
+        <CuboidCollider args={[2, 20, 210]} position={[206, 10, 0]} />
       </RigidBody>
     </group>
   );

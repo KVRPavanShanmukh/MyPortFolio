@@ -3,6 +3,13 @@ import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { getSoftCloudTexture } from "./proceduralTextures";
 
+// Shared slow day/night cycle state (0 = bright noon, 1 = night)
+export const dayNightState = {
+  phase: 0.25, // Start in bright clear daytime
+  nightFactor: 0,
+  override: null as number | null,
+};
+
 function MovingClouds() {
   const groupRef = useRef<THREE.Group>(null);
   const cloudTex = useMemo(() => getSoftCloudTexture(), []);
@@ -51,6 +58,44 @@ function MovingClouds() {
 
 export function WorldEnvironment() {
   const { gl, scene } = useThree();
+  const sunRef = useRef<THREE.DirectionalLight>(null);
+  const ambRef = useRef<THREE.AmbientLight>(null);
+  const hemiRef = useRef<THREE.HemisphereLight>(null);
+  const bgRef = useRef<THREE.Color>(null);
+  const fogRef = useRef<THREE.FogExp2>(null);
+  const cDayBg = useMemo(() => new THREE.Color("#93ccf8"), []);
+  const cNightBg = useMemo(() => new THREE.Color("#0b1528"), []);
+  const cDayFog = useMemo(() => new THREE.Color("#cce7fa"), []);
+  const cNightFog = useMemo(() => new THREE.Color("#11203a"), []);
+
+  // Expose helper for instant day/night inspection screenshots
+  useEffect(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__setNight = (n: number | null) => {
+      dayNightState.override = n;
+    };
+    return () => {
+      delete w.__setNight;
+    };
+  }, []);
+
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 0.05);
+    // Very slow full day/night cycle (~3 minutes)
+    if (dayNightState.override !== null) {
+      dayNightState.nightFactor = THREE.MathUtils.clamp(dayNightState.override, 0, 1);
+    } else {
+      dayNightState.phase = (dayNightState.phase + dt / 180) % 1;
+      const s = Math.sin(dayNightState.phase * Math.PI * 2); // +1 day .. -1 night
+      dayNightState.nightFactor = THREE.MathUtils.clamp((0.25 - s) * 0.9, 0, 1);
+    }
+    const nf = dayNightState.nightFactor;
+    if (bgRef.current) bgRef.current.copy(cDayBg).lerp(cNightBg, nf);
+    if (fogRef.current) fogRef.current.color.copy(cDayFog).lerp(cNightFog, nf);
+    if (sunRef.current) sunRef.current.intensity = THREE.MathUtils.lerp(2.4, 0.35, nf);
+    if (ambRef.current) ambRef.current.intensity = THREE.MathUtils.lerp(0.65, 0.24, nf);
+    if (hemiRef.current) hemiRef.current.intensity = THREE.MathUtils.lerp(0.85, 0.28, nf);
+  });
 
   // Build pure PMREM procedural studio/sky environment map (never renders objects into main scene!)
   useEffect(() => {
@@ -125,8 +170,8 @@ export function WorldEnvironment() {
 
   return (
     <>
-      <color attach="background" args={["#93ccf8"]} />
-      <fogExp2 attach="fog" args={["#cce7fa", 0.0032]} />
+      <color ref={bgRef} attach="background" args={["#93ccf8"]} />
+      <fogExp2 ref={fogRef} attach="fog" args={["#cce7fa", 0.0032]} />
 
       {/* Gradient Sky Dome */}
       <mesh geometry={skyGeo}>
@@ -135,9 +180,10 @@ export function WorldEnvironment() {
 
       <MovingClouds />
 
-      <ambientLight intensity={0.65} color="#eef6ff" />
-      <hemisphereLight args={["#d8eeff", "#6b8550", 0.85]} />
+      <ambientLight ref={ambRef} intensity={0.65} color="#eef6ff" />
+      <hemisphereLight ref={hemiRef} args={["#d8eeff", "#6b8550", 0.85]} />
       <directionalLight
+        ref={sunRef}
         position={[65, 95, 55]}
         intensity={2.4}
         color="#fff6e0"

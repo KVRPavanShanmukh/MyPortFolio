@@ -1,4 +1,4 @@
-import { Suspense, useMemo, useRef, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { Text, useTexture } from "@react-three/drei";
@@ -8,13 +8,11 @@ import {
   AREA_DIRS,
   INTERACTABLES,
   RADIATION_ZONE,
-  areaLocalToWorld,
   getTerrainHeight,
 } from "../data/worldLayout";
 import { useGameStore } from "../state/useGameStore";
 import { FloatingLabel } from "./BaseCampArea";
 import { openInteractable } from "./PlayerRig";
-import { PatrollingWalker } from "./RiggedCharacter";
 import { HandcraftedQuarry } from "./QuarryModel";
 import {
   AmberCoreBuilding,
@@ -24,6 +22,11 @@ import {
   ExperienceOfficeBuilding,
 } from "./QuarryBuildings";
 import { QuarrySurroundings } from "./QuarrySurroundings";
+import { CitySkyline } from "./burlington/CitySkyline";
+import { PostOffice } from "./burlington/PostOffice";
+import { Supermarket } from "./burlington/Supermarket";
+import { PortfolioTower } from "./burlington/PortfolioTower";
+import { BurlingtonPeople } from "./burlington/BurlingtonPeople";
 
 function clickItem(id: string) {
   return (e: { delta: number; stopPropagation: () => void }) => {
@@ -149,7 +152,6 @@ function GreenwoodsArea({ active: _active }: { active: boolean }) {
         <cylinderGeometry args={[0.14, 0.48, 12.4, 6]} />
         <meshStandardMaterial color="#475569" wireframe />
       </mesh>
-      <FloatingLabel position={[0, 11.2, 0]} text="PROJECTS" />
 
       {/* 5 Project Signboards (None inside Radiation Zone (-14, -13)) */}
       <Signboard
@@ -296,7 +298,6 @@ function QuarryArea({ active: _active }: { active: boolean }) {
       </mesh>
 
       {/* Existing HandcraftedQuarry landmark — unchanged model/textures, scaled ~1.4x larger (0.92 * 1.4 = 1.29) */}
-      <FloatingLabel position={[0, 21.0, -6.0]} text="SKILLS & EXP" />
       <RigidBody type="fixed">
         <mesh position={[0, 3.5, -9.2]} visible={false}>
           <boxGeometry args={[18.0, 7.2, 11.5]} />
@@ -337,267 +338,45 @@ function QuarryArea({ active: _active }: { active: boolean }) {
   );
 }
 
-/* ================= BURLINGTON (South-West -120 deg: center (-56.29, 32.5), 40x40m) ================= */
-function Windmill({ position, rotationY = 0 }: { position: [number, number, number]; rotationY?: number }) {
-  const bladesRef = useRef<THREE.Group>(null);
-  useFrame((_, rawDt) => {
-    if (bladesRef.current) bladesRef.current.rotation.z += Math.min(rawDt, 0.05) * 1.6;
-  });
-
-  return (
-    <group position={position} rotation={[0, rotationY, 0]}>
-      <mesh position={[0, 4.0, 0]} castShadow userData={{ camCollider: true }}>
-        <cylinderGeometry args={[0.38, 0.72, 8.0, 10]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.7} />
-      </mesh>
-      <mesh position={[0, 8.1, 0.15]} castShadow>
-        <boxGeometry args={[0.7, 0.7, 1.1]} />
-        <meshStandardMaterial color="#334155" roughness={0.6} />
-      </mesh>
-      <group ref={bladesRef} position={[0, 8.1, 0.78]}>
-        {[0, (Math.PI * 2) / 3, (Math.PI * 4) / 3].map((ang, i) => (
-          <group key={i} rotation={[0, 0, ang]}>
-            <mesh position={[0, 1.75, 0]} castShadow>
-              <boxGeometry args={[0.24, 3.5, 0.06]} />
-              <meshStandardMaterial color="#ffffff" roughness={0.5} />
-            </mesh>
-          </group>
-        ))}
-      </group>
-    </group>
-  );
-}
-
-// Burlington lakeside GLB disabled; will be replaced by hand-crafted Three.js code in Step 3.
-function BurlingtonWalker() {
-  const walkerWaypoints = useMemo<[number, number, number][]>(() => {
-    const pts: [number, number][] = [
-      [0, 13],
-      [0, -10],
-      [-5, -10],
-      [-5, 10],
-    ];
-    return pts.map(([lx, lz]) => {
-      const [wx, wz] = areaLocalToWorld("burlington", lx, lz);
-      return [wx, getTerrainHeight(wx, wz), wz];
-    });
-  }, []);
-
-  return <PatrollingWalker waypoints={walkerWaypoints} speed={1.45} />;
-}
-
+/* ================= BURLINGTON (South-West -120 deg: futuristic city, entrance 45m from Base Camp) ================= */
 function BurlingtonArea({ active }: { active: boolean }) {
-  const gravelTex = useTexture("./textures/world/gravel_diff.webp");
-  useMemo(() => {
-    gravelTex.wrapS = gravelTex.wrapT = THREE.RepeatWrapping;
-    gravelTex.repeat.set(4, 10);
-    gravelTex.colorSpace = THREE.SRGBColorSpace;
-  }, [gravelTex]);
-
   const [cx, cz] = AREA_CENTERS.burlington;
   const cy = getTerrainHeight(cx, cz);
 
   return (
-    <>
-      <group position={[cx, cy, cz]} rotation={[0, AREA_DIRS.burlington.yaw, 0]} name="area-burlington">
-        {/* Town Meadow */}
-        <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <planeGeometry args={[40, 40]} />
-          <meshStandardMaterial color="#87ab69" roughness={0.9} />
-        </mesh>
-        {/* Main Asphalt / Paved Town Street */}
-        <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <planeGeometry args={[6.4, 38]} />
-          <meshStandardMaterial map={gravelTex} color="#64748b" roughness={0.86} />
-        </mesh>
+    <group position={[cx, cy, cz]} rotation={[0, AREA_DIRS.burlington.yaw, 0]} name="area-burlington">
+      {/* Always-visible city skyline, streets, boundary wall, LED blue trees, benches, Bus Stop & School */}
+      <CitySkyline
+        onSchoolClick={clickItem("int-school")}
+        onBusStopClick={clickItem("int-billboards")}
+      />
 
-        {/* Lakeside Water Corner */}
-        <mesh position={[13.5, 0.03, 13.5]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[8.5, 28]} />
-          <meshStandardMaterial color="#0284c7" roughness={0.18} metalness={0.25} transparent opacity={0.86} />
-        </mesh>
+      {/* Portfolio Tower always visible on skyline (lift & floor 22 active inside Burlington) */}
+      <PortfolioTower />
 
-        {/* Water Tower (Skyline landmark visible from Base Camp) */}
-        <group position={[-14, 0, -15]}>
-          <mesh position={[0, 6.0, 0]} castShadow>
-            <cylinderGeometry args={[0.35, 1.5, 12.0, 6]} />
-            <meshStandardMaterial color="#475569" roughness={0.7} metalness={0.45} />
-          </mesh>
-          <mesh position={[0, 12.8, 0]} castShadow>
-            <cylinderGeometry args={[2.5, 2.5, 3.2, 12]} />
-            <meshStandardMaterial color="#64748b" roughness={0.55} metalness={0.4} />
-          </mesh>
-        </group>
-        <FloatingLabel position={[0, 14.5, -4]} text="TOWN (BURLINGTON)" />
-
-        {/* Bus Shelter (Profiles) */}
-        <group position={[-4, 0, 11]} rotation={[0, Math.PI / 2, 0]} onClick={clickItem("int-billboards")}>
-          <mesh position={[0, 1.4, -1.1]} castShadow userData={{ camCollider: true }}>
-            <boxGeometry args={[4.4, 2.8, 0.25]} />
-            <meshStandardMaterial color="#73787d" roughness={0.88} />
-          </mesh>
-          <mesh position={[0, 2.85, 0]} castShadow>
-            <boxGeometry args={[4.6, 0.24, 2.4]} />
-            <meshStandardMaterial color="#475569" roughness={0.8} />
-          </mesh>
-          <Text position={[0, 2.1, -0.92]} fontSize={0.28} color="#fef08a" anchorX="center">
-            CODING PROFILES
-          </Text>
-        </group>
-
-        {/* Silver Hatchback Car Prop */}
-        <group position={[2.2, 0, 7]} rotation={[0, -0.25, 0]}>
-          <mesh position={[0, 0.55, 0]} castShadow>
-            <boxGeometry args={[1.75, 0.75, 3.6]} />
-            <meshStandardMaterial color="#cbd5e1" roughness={0.35} metalness={0.6} />
-          </mesh>
-          <mesh position={[0, 1.1, -0.15]} castShadow>
-            <boxGeometry args={[1.5, 0.6, 1.9]} />
-            <meshStandardMaterial color="#94a3b8" roughness={0.3} metalness={0.5} />
-          </mesh>
-        </group>
-
-        {/* School (Education) */}
-        <group position={[-11, 0, 4]} onClick={clickItem("int-school")}>
-          <RigidBody type="fixed">
-            <mesh position={[0, 2.2, 0]} castShadow receiveShadow userData={{ camCollider: true }}>
-              <boxGeometry args={[10.5, 4.4, 7.6]} />
-              <meshStandardMaterial color="#9a6b52" roughness={0.86} />
-            </mesh>
-          </RigidBody>
-          <mesh position={[0, 4.6, 0]} castShadow>
-            <boxGeometry args={[11.0, 0.4, 8.0]} />
-            <meshStandardMaterial color="#64748b" roughness={0.8} />
-          </mesh>
-          <Text position={[5.35, 2.8, 0]} rotation={[0, Math.PI / 2, 0]} fontSize={0.42} color="#ffffff" anchorX="center">
-            BURLINGTON SCHOOL (EDUCATION)
-          </Text>
-        </group>
-
-        {/* Post Office (Contact) */}
-        <group position={[-10, 0, -11]} onClick={clickItem("int-postoffice")}>
-          <RigidBody type="fixed">
-            <mesh position={[0, 2.1, 0]} castShadow receiveShadow userData={{ camCollider: true }}>
-              <boxGeometry args={[9.0, 4.2, 7.5]} />
-              <meshStandardMaterial color="#475569" roughness={0.85} />
-            </mesh>
-          </RigidBody>
-          <Text position={[4.6, 2.6, 0]} rotation={[0, Math.PI / 2, 0]} fontSize={0.42} color="#fde047" anchorX="center">
-            POST OFFICE (CONTACT)
-          </Text>
-        </group>
-
-        {/* Supermarket (local (10, -5)): Walls + PERMANENT Roof + Groceries + Standout Certifications */}
-        <group position={[10, 0, -5]} onClick={clickItem("int-supermarket")}>
-          <RigidBody type="fixed">
-            {/* Back wall (+X), North wall (-Z), South wall (+Z), West front with wide 6m doorway */}
-            <mesh position={[6.5, 2.5, 0]} castShadow receiveShadow userData={{ camCollider: true }}>
-              <boxGeometry args={[0.5, 5.0, 13.0]} />
-              <meshStandardMaterial color="#64748b" roughness={0.88} />
-            </mesh>
-            <mesh position={[0, 2.5, -6.3]} castShadow receiveShadow userData={{ camCollider: true }}>
-              <boxGeometry args={[13.5, 5.0, 0.5]} />
-              <meshStandardMaterial color="#64748b" roughness={0.88} />
-            </mesh>
-            <mesh position={[0, 2.5, 6.3]} castShadow receiveShadow userData={{ camCollider: true }}>
-              <boxGeometry args={[13.5, 5.0, 0.5]} />
-              <meshStandardMaterial color="#64748b" roughness={0.88} />
-            </mesh>
-            <mesh position={[-6.5, 2.5, -4.4]} castShadow receiveShadow userData={{ camCollider: true }}>
-              <boxGeometry args={[0.5, 5.0, 4.2]} />
-              <meshStandardMaterial color="#64748b" roughness={0.88} />
-            </mesh>
-            <mesh position={[-6.5, 2.5, 4.4]} castShadow receiveShadow userData={{ camCollider: true }}>
-              <boxGeometry args={[0.5, 5.0, 4.2]} />
-              <meshStandardMaterial color="#64748b" roughness={0.88} />
-            </mesh>
-          </RigidBody>
-          {/* Terracotta Floor */}
-          <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-            <planeGeometry args={[13, 12.4]} />
-            <meshStandardMaterial color="#9a5136" roughness={0.88} />
-          </mesh>
-          {/* PERMANENT ROOF (never disappears) */}
-          <mesh position={[0, 5.15, 0]} castShadow receiveShadow>
-            <boxGeometry args={[13.8, 0.4, 13.4]} />
-            <meshStandardMaterial color="#334155" roughness={0.8} />
-          </mesh>
-          <Text position={[-6.85, 3.8, 0]} rotation={[0, -Math.PI / 2, 0]} fontSize={0.44} color="#fef08a" anchorX="center">
-            SUPERMARKET • CERTIFICATIONS
-          </Text>
-          {/* Interior soft ceiling light */}
-          <pointLight position={[0, 4.4, 0]} intensity={4.0} distance={14} color="#fff7ed" />
-
-          {/* Grocery Shelves (3 aisles with colorful grocery items) */}
-          {[-3.2, 3.2].map((az, idx) => (
-            <group key={idx} position={[0.5, 0, az]}>
-              <mesh position={[0, 1.15, 0]} castShadow>
-                <boxGeometry args={[6.8, 2.3, 0.7]} />
-                <meshStandardMaterial color="#92623a" roughness={0.85} />
-              </mesh>
-              {[-2.4, -1.2, 0, 1.2, 2.4].map((gx, gi) => (
-                <group key={gi} position={[gx, 0, 0]}>
-                  <mesh position={[0, 1.45, 0.25]}>
-                    <boxGeometry args={[0.38, 0.42, 0.25]} />
-                    <meshStandardMaterial color={["#ef4444", "#22c55e", "#f59e0b", "#38bdf8", "#a855f7"][(gi + idx) % 5]} roughness={0.5} />
-                  </mesh>
-                  <mesh position={[0.25, 2.05, -0.22]}>
-                    <cylinderGeometry args={[0.14, 0.14, 0.4, 8]} />
-                    <meshStandardMaterial color={["#fb923c", "#10b981", "#eab308", "#ec4899", "#60a5fa"][(gi + idx) % 5]} roughness={0.45} />
-                  </mesh>
-                </group>
-              ))}
-            </group>
-          ))}
-
-          {/* Standout Certifications Pedestals in center aisle */}
-          {[
-            { z: -1.4, label: "AWS DVA-C02", color: "#f59e0b" },
-            { z: 0, label: "GH-900 & AZ-900", color: "#38bdf8" },
-            { z: 1.4, label: "WBAN & LeetCode", color: "#a855f7" },
-          ].map((cert, ci) => (
-            <group key={ci} position={[3.6, 0, cert.z]}>
-              <mesh position={[0, 0.65, 0]} castShadow>
-                <cylinderGeometry args={[0.45, 0.55, 1.3, 12]} />
-                <meshStandardMaterial color="#1e293b" metalness={0.5} roughness={0.4} />
-              </mesh>
-              <mesh position={[0, 1.6, 0]}>
-                <octahedronGeometry args={[0.32, 0]} />
-                <meshStandardMaterial color={cert.color} emissive={cert.color} emissiveIntensity={0.95} roughness={0.2} />
-              </mesh>
-              <Text position={[-0.6, 1.6, 0]} rotation={[0, -Math.PI / 2, 0]} fontSize={0.2} color="#fef08a" anchorX="center">
-                {cert.label}
-              </Text>
-            </group>
-          ))}
-        </group>
-
-        {/* Several Windmills with Turning Blades */}
-        <Windmill position={[-16, 0, 14]} rotationY={0.8} />
-        <Windmill position={[-17, 0, -4]} rotationY={1.2} />
-        <Windmill position={[16, 0, -15]} rotationY={-0.6} />
-      </group>
-
+      {/* Heavy detailed interiors & 25-person crowd lazy-loaded only when approaching Burlington */}
       {active && (
         <Suspense fallback={null}>
-          <BurlingtonWalker />
+          <PostOffice onClick={clickItem("int-postoffice")} />
+          <Supermarket onClick={clickItem("int-supermarket")} />
+          <BurlingtonPeople />
         </Suspense>
       )}
-    </>
+    </group>
   );
 }
 
-/* ================= ROOT AREAS WRAPPER WITH LAZY LOADING & CLEAN PROMPTS ================= */
+/* ================= ROOT AREAS WRAPPER WITH LAZY LOADING & ZERO WASTED RE-RENDERS ================= */
 export function Areas() {
-  const playerPos = useGameStore((s) => s.playerPos);
   const nearestInteractableId = useGameStore((s) => s.nearestInteractableId);
 
   const [loadedGw, setLoadedGw] = useState(false);
   const [loadedQ, setLoadedQ] = useState(false);
   const [loadedB, setLoadedB] = useState(false);
 
-  // Lazy-load & active-cull each area's heavy GLBs as the player heads down its road (< 54m from center; hysteresis > 64m)
+  // Read player position directly from store inside useFrame (no React re-render 12x/sec!)
   useFrame(() => {
+    const playerPos = useGameStore.getState().playerPos;
     const dGw = Math.hypot(playerPos[0] - AREA_CENTERS.greenwoods[0], playerPos[2] - AREA_CENTERS.greenwoods[1]);
     const dQ = Math.hypot(playerPos[0] - AREA_CENTERS.quarry[0], playerPos[2] - AREA_CENTERS.quarry[1]);
     const dB = Math.hypot(playerPos[0] - AREA_CENTERS.burlington[0], playerPos[2] - AREA_CENTERS.burlington[1]);
@@ -605,8 +384,9 @@ export function Areas() {
     else if (dGw > 64 && loadedGw) setLoadedGw(false);
     if (dQ < 54 && !loadedQ) setLoadedQ(true);
     else if (dQ > 64 && loadedQ) setLoadedQ(false);
-    if (dB < 54 && !loadedB) setLoadedB(true);
-    else if (dB > 64 && loadedB) setLoadedB(false);
+    // Load Burlington interiors & people as soon as approaching its entrance (45m from Base Camp)
+    if (dB < 95 && !loadedB) setLoadedB(true);
+    else if (dB > 115 && loadedB) setLoadedB(false);
   });
 
   const nearest = INTERACTABLES.find((x) => x.id === nearestInteractableId);
@@ -617,7 +397,7 @@ export function Areas() {
       <QuarryArea active={loadedQ} />
       <BurlingtonArea active={loadedB} />
 
-      {/* Clean small floating marker ONLY on the nearest interactable (no huge green rings!) */}
+      {/* Clean small floating marker ONLY on the nearest interactable */}
       {nearest && (
         <Text
           position={[nearest.position[0], getTerrainHeight(nearest.position[0], nearest.position[2]) + 3.4, nearest.position[2]]}
