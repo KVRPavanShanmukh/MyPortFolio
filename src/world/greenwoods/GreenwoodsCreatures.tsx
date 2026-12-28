@@ -28,22 +28,32 @@ function extractSingleMesh(scene: THREE.Object3D): { geo: THREE.BufferGeometry; 
   const srcGeo = mesh.geometry;
   const geo = srcGeo.clone();
 
-  // Explicitly unpack quantized/meshopt COLOR_0 into plain Float32 RGB so BullMan NEVER falls back to white!
+  // Explicitly unpack COLOR_0 into plain Float32 RGB.
+  // NOTE: THREE.BufferAttribute.getX/Y/Z() ALREADY normalizes Uint8/Uint16 when normalized=true (returns 0..1)!
+  // Never divide by 255 again or colors collapse to 0.001 (pitch black)!
   const srcCol = srcGeo.attributes.color;
   if (srcCol) {
     const rgb = new Float32Array(srcCol.count * 3);
-    const maxVal = srcCol.array instanceof Uint8Array || srcCol.array instanceof Uint8ClampedArray ? 255 : 1;
     for (let i = 0; i < srcCol.count; i++) {
-      rgb[i * 3] = Math.min(1, srcCol.getX(i) / maxVal);
-      rgb[i * 3 + 1] = Math.min(1, srcCol.getY(i) / maxVal);
-      rgb[i * 3 + 2] = Math.min(1, srcCol.getZ(i) / maxVal);
+      let r = srcCol.getX(i);
+      let g = srcCol.getY(i);
+      let b = srcCol.getZ(i);
+      // Guard only if un-normalized raw 0..255 floats ever appear
+      if (r > 1.01 || g > 1.01 || b > 1.01) {
+        r /= 255; g /= 255; b /= 255;
+      }
+      // Lift dark sRGB tones smoothly so six-pack abs, chest highlights, horns & hooves pop cleanly!
+      rgb[i * 3] = Math.min(1, Math.pow(Math.max(0, r), 0.55) * 1.15);
+      rgb[i * 3 + 1] = Math.min(1, Math.pow(Math.max(0, g), 0.55) * 1.15);
+      rgb[i * 3 + 2] = Math.min(1, Math.pow(Math.max(0, b), 0.55) * 1.12);
     }
     geo.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
     const vcMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
-      roughness: 0.78,
-      metalness: 0.06,
+      roughness: 0.52,
+      metalness: 0.14,
+      envMapIntensity: 1.85,
       transparent: false,
       opacity: 1.0,
     });
@@ -86,7 +96,7 @@ function BullManInstance({
   const rig = useMemo(() => {
     const ext = extractSingleMesh(gltf.scene);
     if (!ext) return null;
-    const { geo, mat } = ext;
+    const { geo } = ext;
     const pa = geo.attributes.position as THREE.BufferAttribute;
     let minY = Infinity, maxY = -Infinity;
     for (let i = 0; i < pa.count; i++) {
@@ -118,7 +128,64 @@ function BullManInstance({
     }
     const liveGeo = geo.clone();
     liveGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(basePos), 3));
-    return { liveGeo, mat, basePos, region, H, shX, shY: 0.72 * H, hipY, kneeY: 0.29 * H, hockY: 0.16 * H };
+    // CRITICAL: delete quantized Int8 normal buffer BEFORE computeVertexNormals()!
+    // Otherwise Three.js writes float normals into the Int8Array, truncating them to (0,0,0) = solid #000000 black!
+    liveGeo.deleteAttribute("normal");
+    liveGeo.computeVertexNormals();
+
+    // Exact requested BullMan look:
+    // - Rest of body: dark BLACK muscular hide (rich charcoal-black with sculpted glossy highlights, never flat #000000!)
+    // - Front six-pack / abs & lower chest: clean natural WHITE blending smoothly into surrounding black muscles!
+    const smoothstep = (e0: number, e1: number, x: number) => {
+      const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0 || 1e-6)));
+      return t * t * (3 - 2 * t);
+    };
+    const normals = liveGeo.attributes.normal as THREE.BufferAttribute;
+    const styledRgb = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const px = basePos[i * 3];
+      const py = basePos[i * 3 + 1];
+      const pz = basePos[i * 3 + 2];
+      const ny = normals.getY(i);
+      const nz = normals.getZ(i);
+
+      // Rich black muscular body (0.09..0.16 linear charcoal so muscles catch sunlight & never look flat)
+      const muscleShade = 0.095 + Math.max(0, ny) * 0.045 + Math.max(0, Math.abs(nz)) * 0.025;
+      let r = muscleShade * 0.96;
+      let g = muscleShade * 0.98;
+      let b = muscleShade * 1.03;
+
+      // Clean natural WHITE six-pack abs & lower chest center
+      const inAbY = smoothstep(0.45 * H, 0.51 * H, py) * (1 - smoothstep(0.68 * H, 0.74 * H, py));
+      const inAbX = 1 - smoothstep(0.065 * H, 0.145 * H, Math.abs(px));
+      const facingFront = smoothstep(0.03 * H, 0.1 * H, pz) * smoothstep(0.05, 0.55, nz);
+      const abMask = inAbY * inAbX * facingFront;
+
+      // Subtle ivory on horns & hooves
+      const hornMask = smoothstep(0.84 * H, 0.92 * H, py) * smoothstep(0.07 * H, 0.14 * H, Math.abs(px));
+      const hoofMask = 1 - smoothstep(0.02 * H, 0.085 * H, py);
+
+      const whiteBlend = Math.min(1, Math.max(abMask * 0.96, hornMask * 0.65, hoofMask * 0.35));
+      r = r * (1 - whiteBlend) + 0.94 * whiteBlend;
+      g = g * (1 - whiteBlend) + 0.92 * whiteBlend;
+      b = b * (1 - whiteBlend) + 0.89 * whiteBlend;
+
+      styledRgb[i * 3] = Math.min(1, r);
+      styledRgb[i * 3 + 1] = Math.min(1, g);
+      styledRgb[i * 3 + 2] = Math.min(1, b);
+    }
+    liveGeo.setAttribute("color", new THREE.BufferAttribute(styledRgb, 3));
+    const sculptedMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      roughness: 0.42,
+      metalness: 0.22,
+      envMapIntensity: 2.0,
+      transparent: false,
+      opacity: 1.0,
+    });
+
+    return { liveGeo, mat: sculptedMat, basePos, region, H, shX, shY: 0.72 * H, hipY, kneeY: 0.29 * H, hockY: 0.16 * H };
   }, [gltf]);
 
   useEffect(() => () => rig?.liveGeo.dispose(), [rig]);
@@ -296,9 +363,9 @@ function ElePacheInstance({
     if (!ext) return null;
     const { geo, mat } = ext;
     const pa = geo.attributes.position as THREE.BufferAttribute;
-    // Verified +58.5 deg puts wide trunk & tusks strictly at +Z!
-    const c = Math.cos((58.5 * Math.PI) / 180);
-    const s = Math.sin((58.5 * Math.PI) / 180);
+    // VERIFIED BY diag_elepache_dir.png: -121.5 deg points the ELEPHANT HEAD, TUSKS & TRUNK dead forward (+Z)!
+    const c = Math.cos((-121.5 * Math.PI) / 180);
+    const s = Math.sin((-121.5 * Math.PI) / 180);
     let minY = Infinity, maxY = -Infinity;
     const rotPts = new Float32Array(pa.count * 3);
     for (let i = 0; i < pa.count; i++) {
@@ -331,6 +398,8 @@ function ElePacheInstance({
     }
     const liveGeo = geo.clone();
     liveGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(basePos), 3));
+    liveGeo.deleteAttribute("normal");
+    liveGeo.computeVertexNormals();
     return { liveGeo, mat, basePos, region, H, hipY };
   }, [gltf]);
 
@@ -346,7 +415,7 @@ function ElePacheInstance({
     const diff = Math.atan2(Math.sin(targetYaw - st.yaw), Math.cos(targetYaw - st.yaw));
     st.yaw += diff * Math.min(1, dt * 1.8);
     if (Math.abs(diff) < 0.25) {
-      st.z += st.dir * 1.0 * dt;
+      st.z += st.dir * 1.2 * dt;
       if (st.z >= zMax) { st.z = zMax; st.dir = -1; }
       else if (st.z <= zMin) { st.z = zMin; st.dir = 1; }
       const moveYaw = st.dir > 0 ? 0 : Math.PI;
@@ -374,7 +443,7 @@ function ElePacheInstance({
         const lp = (phBase + offsets[r]) % 1.0;
         // CORRECT SIGN: for y < hipY, NEGATIVE rotX swings lifted foot FORWARD (+Z), POSITIVE pushes planted foot BACKWARD (-Z)!
         const swing = lp < 0.7 ? (-0.5 + lp / 0.7) * 0.24 : (0.5 - (lp - 0.7) / 0.3) * 0.24;
-        const lift = lp >= 0.7 ? Math.sin(Math.PI * ((lp - 0.7) / 0.3)) * 0.14 : 0;
+        const lift = lp >= 0.7 ? Math.sin(Math.PI * ((lp - 0.7) / 0.3)) * 0.24 : 0;
         const pzPivot = r === 1 || r === 3 ? -0.85 : 0.85;
         const [rx, ry, rz] = rotX(bx, by - hipY, bz - pzPivot, swing);
         ox = rx + sway; oy = ry + hipY + lift; oz = rz + pzPivot;
