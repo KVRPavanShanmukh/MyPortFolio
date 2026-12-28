@@ -40,6 +40,7 @@ import {
   SplitHillRocks,
 } from "./greenwoods/GreenwoodsLandmarks";
 import { GreenwoodsFarmers } from "./greenwoods/GreenwoodsFarmers";
+import { GreenwoodsCreatures } from "./greenwoods/GreenwoodsCreatures";
 
 function clickItem(id: string) {
   return (e: { delta: number; stopPropagation: () => void }) => {
@@ -162,6 +163,7 @@ function GreenwoodsArea({ active: _active }: { active: boolean }) {
       <SplitHillRocks />
       <ChemicalLab />
       <GreenwoodsFarmers />
+      <GreenwoodsCreatures />
 
       {/* Flocks of simple gliding birds flying overhead in Greenwoods */}
       {[0, 1, 2, 3, 4, 5].map((bi) => (

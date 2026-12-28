@@ -228,6 +228,7 @@ export function PlayerRig() {
 
     const store = useGameStore.getState();
     const pos = body.translation();
+    (window as unknown as { __playerWorld?: [number, number] }).__playerWorld = [pos.x, pos.z];
 
     // Bounds safety net (expanded to fit enlarged Burlington city)
     const maxWorldR = 198;
